@@ -1108,7 +1108,9 @@ function stopInteraction() {
 
 // ==========================================  
 // SLEEP MANAGER  
-// ==========================================  
+// ==========================================
+  
+let sleepTimeout = null
 
 function playSleepFrame(index = 0) {  
     if (!petState.isSleeping) return;  
@@ -1116,6 +1118,13 @@ function playSleepFrame(index = 0) {
     petImage.src = sleepFrames[index];  
 
     applyScale(imageScale.sleep);  
+    
+    clearTimeout(sleepTimeout)
+    sleepTimeout = setTimeout(() => {
+        sleepTimeout = null
+        sleepFrameTimeoutId = null
+        wakeFromSleep()
+    }, 190000)
 
     if (index >= sleepFrames.length - 1) {  
         return;  
