@@ -30,3 +30,10 @@ document.getElementById("hello")?.addEventListener("click", () => {
 document.getElementById("sleep")?.addEventListener("click", () => {
     sendToActiveTab({ type: "LILIANA_SLEEP_NOW" });
 });
+document.getElementById("complimentBeauty")?.addEventListener("click", () => {
+    sendToActiveTab({ type: "LILIANA_COMPLIMENT_BEAUTY" });
+});
+document.getElementById("complimentTail")?.addEventListener("click", () => {
+    sendToActiveTab({ type: "LILIANA_COMPLIMENT_TAIL" });
+});
+
