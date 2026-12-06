@@ -1,6 +1,6 @@
 function initLiliana() {
 // ==========================================
-// 0. ASSET
+// ASSET URL FUNCTION
 // ==========================================
 
 function assetUrl(path) {  
@@ -16,13 +16,12 @@ function assetUrl(path) {
 }  
 
 // ==========================================  
-// 1. DOM  
+// DOM  
 // ==========================================  
 
 function ensurePetDOM() {
     let root = document.getElementById("liliana");
 
-    // Chỉ tạo nhân vật nếu HTML chưa có sẵn
     if (!root) {
         root = document.createElement("div");
         root.id = "liliana";
@@ -98,7 +97,7 @@ if (!liliana || !petImage || !hitboxes || !petVisual) {
 console.log("Liliana Web Pet initialized!");  
 
 // ==========================================  
-// 2. STATE  
+// STATE  
 // ==========================================  
 
 const petState = {  
@@ -113,7 +112,7 @@ const petState = {
 };  
 
 // ==========================================  
-// 3. SCALE  
+// SCALE  
 // ==========================================  
 
 const imageScale = {  
@@ -133,7 +132,7 @@ function applyScale(scaleValue) {
 }  
 
 // ==========================================  
-// 4. IMAGES  
+// IMAGES  
 // ==========================================  
 
 const petImages = {  
@@ -185,8 +184,36 @@ const bubbleSound = [
     new Audio(  
     assetUrl("asset/sound/laugh.mp3"))
 ]
+
+const complimentSound = [
+  new Audio(  
+    assetUrl("asset/sound/ara-ara.mp3")), 
+    new Audio(  
+    assetUrl("asset/sound/chuckle.mp3"))
+]
+
+const complimentBeauty = [
+    assetUrl("asset/compliment/surprise.png"),
+    ...Array.from({ length: 4 }, (_, i) =>
+        assetUrl(`asset/compliment/beautyCompliment/beautiful${i + 1}.png`)
+    ),
+    ...Array.from({ length: 3 }, (_, i) =>
+        assetUrl(`asset/compliment/beautyCompliment/beautiful${3 - i}.png`)
+    )
+];
+
+const complimentTail = [
+    assetUrl("asset/compliment/surprise.png"),
+    ...Array.from({ length: 4 }, (_, i) =>
+        assetUrl(`asset/compliment/tailCompliment/showTail${i + 1}.png`)
+    ),
+    ...Array.from({ length: 3 }, (_, i) =>
+        assetUrl(`asset/compliment/tailCompliment/showTail${3 - i}.png`)
+    )
+];
+
 // ==========================================  
-// 5. TIMERS  
+// TIMERS  
 // ==========================================  
 
 let sittingIntervalId = null;  
@@ -226,7 +253,7 @@ const connectedBubbleSounds = new WeakSet();
 
 
 // ==========================================
-// 6. CONFIG
+// CONFIG
 // ==========================================
 
 const IDLE_SLEEP_DELAY = 3 * 60 * 1000;  
@@ -271,7 +298,19 @@ const LILI_QUOTES_BY_PART = {
   default: [
     "Hôm nay cậu đang làm gì thế?",
     "Có chuyện gì vui kể tớ nghe với!"
-  ]
+  ],
+  compliment: {
+    complimentBeauty: [
+      "Cậu lại khen tớ xinh nữa rồi! Hehe, tớ thích lắm đó",
+      "Eh? Cậu làm tớ ngại mất rồi, đồ đáng ghét!",
+      "Hửm, xem ra hôm nay cậu có mắt nhìn tốt đấy!"
+    ],
+    complimentTail: [
+      "Cậu thích đuôi của tớ sao? Đuôi tớ mềm mại lắm đó!",
+      "Đuôi của tớ đáng yêu lắm đúng không? Cậu có mắt nhìn đấy",
+      "Hihi~ Đừng nhìn đuôi tớ mãi thế, tớ ngại đó"
+    ]
+  }
 };
 
 const LILI_QUOTES_POKE = [
@@ -285,7 +324,7 @@ const LILI_QUOTES_POKE = [
 
 
 // ==========================================  
-// 7. TIMER MANAGER  
+// TIMER MANAGER  
 // ==========================================  
 
 function stopIdleTimer() {  
@@ -309,7 +348,7 @@ function stopSleepSequence() {
 }  
 
 // ==========================================  
-// 8. VISUAL MANAGER  
+// VISUAL MANAGER  
 // ==========================================  
 
 function setPose(pose) {  
@@ -331,7 +370,7 @@ function setPose(pose) {
 setPose("standing");  
 
 // ==========================================  
-// 9. SITTING ANIMATION  
+// SITTING ANIMATION  
 // ==========================================  
 
 function stopSittingAnimation() {  
@@ -354,7 +393,8 @@ function startSittingAnimation() {
         petState.interaction !== null ||  
         !petState.isVisible  ||
         fallAnimationId !== null ||
-        handWaveTimeoutId !== null
+        handWaveTimeoutId !== null ||
+        complimentFrameIntervalId !== null
     ) {  
         return;  
     }  
@@ -386,11 +426,90 @@ function startSittingAnimation() {
     }, 1000);  
 }  
 
+// ==========================================
+// COMPLIMENT INTERACTION
+// ==========================================
+  let complimentFrameIntervalId = null
+  const LILIANA_COMPLIMENT_NORMAL_INTERVAL = 400
+  const LILIANA_COMPLIMENT_FRAME_5_INTERVAL = 3000
+  let LILIANA_COMPLIMENT_INTERVAL = LILIANA_COMPLIMENT_NORMAL_INTERVAL
+  
+  function canCompliment() {  
+    return (  
+        petState.interaction === null &&  
+        !petState.isSleeping &&  
+        !petState.isWakingUp &&  
+        !petState.isDragging &&  
+        petState.isVisible  &&
+        handWaveIntervalId === null &&
+        handWaveTimeoutId === null
+    );  
+}  
+
+  function stopComplimentAnimation(autoWalk = false) {  
+    if (complimentFrameIntervalId !== null) {  
+        clearInterval(complimentFrameIntervalId);  
+        complimentFrameIntervalId = null;  
+    }  
+
+    petState.action = null
+
+    if (autoWalk && canCompliment()) {  
+        petState.action = null;  
+        setPose("standing");  
+        startWalking();  
+    }  
+}  
+function playComplimentFrame(index = 0, isBeautyOrTail) {  
+    if (petState.action !== "happy" ) return;  
+  
+    const complimentFrames = isBeautyOrTail === "beauty" ? complimentBeauty : complimentTail
+    
+   if (index >= complimentFrames.length) {
+        stopComplimentAnimation(true);
+        return;
+    }
+
+    
+    
+    petImage.src = complimentFrames[index];  
+
+    applyScale(imageScale.standing);  
+
+    const delay = index === 4
+        ? LILIANA_COMPLIMENT_FRAME_5_INTERVAL
+        : LILIANA_COMPLIMENT_NORMAL_INTERVAL;
+
+    complimentFrameIntervalId = setTimeout(() => {  
+        complimentFrameIntervalId = null;  
+        playComplimentFrame(index + 1, isBeautyOrTail);  
+    }, delay);  
+}  
+
+function startComplimentAnimation(payload) {  
+    stopComplimentAnimation(false);  
+    stopWalking();  
+
+    if (!canCompliment()) return;  
+
+    setPose("standing");  
+
+    petState.direction = "idle";  
+
+    petState.action = "happy";  
+
+    
+    applyScale(imageScale.standing);  
+
+    playComplimentFrame(0, payload)
+ 
+}  
+
+
 
 // ==========================================  
-// 10. BUBBLE TEXT INTERACTION  
+// BUBBLE TEXT INTERACTION  
 // ==========================================  
- 
  function updateBubblePosition() {
   if (!bubbleSpeech || !liliana) return;
 
@@ -398,31 +517,27 @@ function startSittingAnimation() {
   const petRect = liliana.getBoundingClientRect();
   const bubbleWidth = bubbleSpeech.offsetWidth || 220;
 
-  
   const petCenterX = petRect.left + petRect.width / 2;
   const desiredViewportLeft = petCenterX - bubbleWidth / 2;
 
-  
   const minLeft = padding;
   const maxLeft = Math.max(padding, window.innerWidth - bubbleWidth - padding);
 
   const clampedViewportLeft = Math.min(Math.max(minLeft, desiredViewportLeft), maxLeft);
 
-  // Chuyển ngược từ tọa độ viewport sang tọa độ tương đối bên trong #liliana
   const relativeLeft = clampedViewportLeft - petRect.left;
 
   bubbleSpeech.style.transform = "none";
   bubbleSpeech.style.left = `${relativeLeft}px`;
 }
 
- function playRandomBubbleSound() {
-
+ function playRandomBubbleSound(soundList) {
   if(handWaveIntervalId !== null || handWaveTimeoutId !== null) return;
+  
+  if (!Array.isArray(soundList) || soundList.length === 0) return;
 
-  if (!Array.isArray(bubbleSound) || bubbleSound.length === 0) return;
-
-  const index = Math.floor(Math.random() * bubbleSound.length);
-  const sound = bubbleSound[index];
+  const index = Math.floor(Math.random() * soundList.length);
+  const sound = soundList[index];
   if (!sound) return;
 
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -437,18 +552,16 @@ function startSittingAnimation() {
       bubbleAudioCtx.resume();
     }
 
-    // Mỗi thẻ Audio chỉ được nối createMediaElementSource 1 lần duy nhất
     if (!connectedBubbleSounds.has(sound)) {
       const source = bubbleAudioCtx.createMediaElementSource(sound);
       source.connect(bubbleGainNode);
       connectedBubbleSounds.add(sound);
     }
 
-    // Đặt > 1 ở đây (ví dụ 1.5 = to hơn 150%)
     bubbleGainNode.gain.value = LILI_BUBBLE_CONFIG.soundVolume;
   }
 
-  sound.volume = 1; // Luôn giữ audio.volume <= 1
+  sound.volume = 1; 
   sound.currentTime = 0;
   sound.play()?.catch(() => {});
 }
@@ -467,8 +580,8 @@ function startSittingAnimation() {
    if(!canBubble() || !bubbleSpeech) return;  
    clearTimeout(bubbleHideTimer)  
      
-   bubbleSpeech.textContent = quote; 
-   updateBubblePosition(); 
+   bubbleSpeech.textContent = quote;  
+   updateBubblePosition();
    bubbleSpeech.style.opacity = "1";  
      
    bubbleHideTimer = setTimeout(() => {  
@@ -506,9 +619,7 @@ function pickRandomQuote(list) {
   lastBubbleQuote = quote;
   return quote;
 }
-
-function handleBubblePoke(part = "default") {
-
+function defaultOption(part, option = "default") {
   if (Math.random() >= 0.4) {
     return;
   }
@@ -529,15 +640,40 @@ function handleBubblePoke(part = "default") {
     showBubble(quote);
   }
 
-  if (Math.random() < 0.4) {
-    playRandomBubbleSound();
+  if (Math.random() < 0.4 && option !== "hello") {
+    playRandomBubbleSound(bubbleSound);
   }
+}
+
+function complimentOption(part, option) {
+  if(!option) return;
+
+    pokeCount += 1;
+    clearTimeout(idleResetTimer);
+
+    idleResetTimer = setTimeout(() => {
+      pokeCount = 0;
+      idleResetTimer = null;
+    }, LILI_BUBBLE_CONFIG.idleResetMs);
+
+    const quote = pickRandomQuote(LILI_QUOTES_BY_PART.compliment[option]);
+    showBubble(quote);
+    playRandomBubbleSound(complimentSound)
+}
+  
+function handleBubblePoke(part = "default", option = "default") {
+ if(part === "default" || option === "click") {
+   defaultOption(part, option)
+ }
+ else if (part === "compliment") {
+   complimentOption(part, option)
+ }
 }
 
   
  
 // ==========================================  
-// 11. FALLING  
+// FALLING  
 // ==========================================  
 
 function stopFalling() {  
@@ -640,7 +776,7 @@ function startFalling() {
 }  
 
 // ==========================================  
-// 12. WALKING  
+// WALKING  
 // ==========================================  
 
 function canWalk() {  
@@ -775,7 +911,7 @@ function startWalking() {
 }  
 
 // ==========================================  
-// 13. AUDIO MANAGER  
+// AUDIO MANAGER  
 // ==========================================  
 
 const helloAudio = new Audio(  
@@ -842,7 +978,7 @@ function playHelloSound() {
 }  
 
 // ========================================  
-// 14. HAND WAVE  
+// HAND WAVE  
 // ==========================================  
 
 function canWaveHand() {  
@@ -916,7 +1052,7 @@ function startHandWaveAnimation() {
 }  
 
 // ==========================================  
-// 15. INTERACTION  
+// INTERACTION  
 // ==========================================  
 
 function interact(action) {  
@@ -971,7 +1107,7 @@ function stopInteraction() {
 }  
 
 // ==========================================  
-// 16. SLEEP MANAGER  
+// SLEEP MANAGER  
 // ==========================================  
 
 function playSleepFrame(index = 0) {  
@@ -1034,7 +1170,7 @@ function startSleeping() {
 }  
 
 // ==========================================  
-// 17. WAKE MANAGER  
+// WAKE MANAGER  
 // ==========================================  
 
 function playWakingUp(onComplete = () => {}) {  
@@ -1133,7 +1269,7 @@ function cancelWakeSequence() {
 }  
 
 // ==========================================  
-// 18. IDLE TIMER  
+// IDLE TIMER  
 // ==========================================  
 
 function resetIdleTimer() {  
@@ -1160,7 +1296,8 @@ function resetIdleTimer() {
 const ACTION_CONFIG = {  
     click: true,  
     toggleSit: true,  
-    hello: true  
+    hello: true,
+    compliment: true
 };  
 
 function executeAction(actionName, payload = {}) {  
@@ -1237,6 +1374,18 @@ function executeAction(actionName, payload = {}) {
               
                 break;  
             }  
+
+           case "compliment": {
+                stopWalking();  
+                stopSittingAnimation();  
+                stopHandWaveAnimation();  
+                handleBubblePoke("compliment", payload.option)
+                startComplimentAnimation(payload.isBeautyOrTail)
+                
+                resetIdleTimer();  
+                saveLilianaState();
+              
+           }
         }  
     };  
 
@@ -1255,7 +1404,7 @@ function executeAction(actionName, payload = {}) {
 }  
 
 // ==========================================  
-// 20. POINTER / DRAG  
+// POINTER / DRAG  
 // ==========================================  
 
 let isPointerDown = false;  
@@ -1419,7 +1568,6 @@ function stopDrag() {
 window.addEventListener("pointerup", stopDrag);  
 window.addEventListener("pointercancel", stopDrag);  
 
-// Chặn click phát sinh sau thao tác kéo  
 hitboxes.addEventListener("click", (event) => {  
   if (wasDragged || petState.isDragging) {  
     event.preventDefault();  
@@ -1428,7 +1576,7 @@ hitboxes.addEventListener("click", (event) => {
 }, true);  
 
 // ==========================================  
-// 21. CLICK / DOUBLE CLICK  
+// CLICK
 // ==========================================  
 
 hitboxes.addEventListener("click", (event) => {  
@@ -1438,7 +1586,7 @@ hitboxes.addEventListener("click", (event) => {
 
     if (petState.isDragging) return;  
 
-        handleBubblePoke(action);  
+        handleBubblePoke(action, "click");  
         executeAction("click", {  
             action  
         });  
@@ -1448,7 +1596,7 @@ hitboxes.addEventListener("click", (event) => {
 
  
 // ==============================≈===≈=======
-// 22. LOCAL MEMORY
+// LOCAL MEMORY
 // ==≈=======================================
 
   const LILI_STORAGE_KEY = "lilianaState";
@@ -1523,18 +1671,17 @@ function applySavedLilianaState(onDone) {
       startWalking();
       resetIdleTimer();
     }
-
     requestAnimationFrame(() => {
       liliana.style.transition = "";
       liliana.style.opacity = "1";
     });
-      
+    
     if (typeof onDone === "function") onDone(true);
   });
 }
 
 // ==========================================  
-// 23. RESIZE  
+// RESIZE  
 // ==========================================  
 
 window.addEventListener("resize", () => {  
@@ -1716,11 +1863,39 @@ if (
                 stopFalling();  
                 stopSittingFall();  
 
-                handleBubblePoke()
+                handleBubblePoke("default", "hello")
                 executeAction("hello");  
 
                 break;  
             }  
+
+          case "LILIANA_COMPLIMENT_BEAUTY": {
+            if (!petState.isVisible) {  
+                    liliana.style.display = "";  
+                    petState.isVisible = true;  
+                }  
+   
+                stopFalling();  
+                stopSittingFall();  
+
+                executeAction("compliment", {isBeautyOrTail: "beauty", option: "complimentBeauty"});  
+
+                break;
+          }
+
+          case "LILIANA_COMPLIMENT_TAIL": {
+            if (!petState.isVisible) {  
+                    liliana.style.display = "";  
+                    petState.isVisible = true;  
+                }  
+   
+                stopFalling();  
+                stopSittingFall();  
+
+                executeAction("compliment", {isBeautyOrTail: "tail", option: "complimentTail"});  
+
+                break;
+          }
         }  
     });  
 }  
