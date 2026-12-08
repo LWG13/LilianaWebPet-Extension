@@ -108,7 +108,8 @@ const petState = {
     isVisible: true,  
     isDragging: false,  
     isSleeping: false,  
-    isWakingUp: false  
+    isWakingUp: false,
+    isBrushTail: false
 };  
 
 // ==========================================  
@@ -124,7 +125,8 @@ const imageScale = {
     sleep: 1.65,  
     interaction: 2.32,  
     dragging: 2.3,  
-    falling: 2.3  
+    falling: 2.3,
+    sitDown: 2.3
 };  
 
 function applyScale(scaleValue) {  
@@ -135,15 +137,28 @@ function applyScale(scaleValue) {
 // IMAGES  
 // ==========================================  
 
-const petImages = {  
-    sitting: assetUrl("asset/sitting/sitting1.png"),  
-    sittingFall: assetUrl("asset/sitting/sitting4.png"),  
-    standing: assetUrl("asset/standing/standing.png"),  
-    dragging: assetUrl("asset/interaction/drag.png"),  
-    falling: assetUrl("asset/interaction/falling.png"),  
-    left: assetUrl("asset/walking/walkLeft.png"),  
-    right: assetUrl("asset/walking/walkRight.png")  
-};  
+const petImages = {
+    sitting: assetUrl("asset/sitting/sitting1.png"),
+    sittingFall: assetUrl("asset/sitting/sitting4.png"),
+    standing: assetUrl("asset/standing/standing.png"),
+    dragging: assetUrl("asset/interaction/drag.png"),
+    falling: assetUrl("asset/interaction/falling.png"),
+    left: assetUrl("asset/walking/walkLeft.png"),
+    right: assetUrl("asset/walking/walkRight.png"),
+    sitDown: assetUrl("asset/waking/waking4.png")
+};
+
+const sitDown = [
+    assetUrl("asset/standing/standing.png"),
+    ...Array.from({ length: 4 }, (_, i) =>
+        assetUrl(`asset/sitDown/sitDown${i + 1}.png`)
+    ),
+    
+];
+
+const brushTail = Array.from({ length: 4 }, (_, i) =>
+    assetUrl(`asset/tailBrush/tailBrush${i + 1}.png`)
+);
 
 const sittingFrames = [  
     assetUrl("asset/sitting/sitting1.png"),  
@@ -212,6 +227,8 @@ const complimentTail = [
     )
 ];
 
+
+
 // ==========================================  
 // TIMERS  
 // ==========================================  
@@ -257,7 +274,7 @@ const connectedBubbleSounds = new WeakSet();
 // ==========================================
 
 const IDLE_SLEEP_DELAY = 3 * 60 * 1000;  
-const SLEEP_FRAME_DURATION = 1100;  
+const SLEEP_FRAME_DURATION = 600;  
 
 const HAND_WAVE_FRAME_INTERVAL_MS = 600;  
 const HAND_WAVE_DURATION_MS = 4500;  
@@ -424,6 +441,268 @@ function startSittingAnimation() {
 
         applyScale(imageScale.sitting);  
     }, 1000);  
+}  
+// ==========================================
+// SIT DOWN ANIMATION
+// ==========================================
+const SITDOWN_FRAME_DURATION = 750;
+let sitDownFrameTimeoutId = null;
+
+function stopSitDownAnimation() {
+    if (sitDownFrameTimeoutId !== null) {
+        clearTimeout(sitDownFrameTimeoutId);
+        sitDownFrameTimeoutId = null;
+    }
+}
+
+function playSitDownFrame(index = 0, onComplete = null) {
+    stopSitDownAnimation();
+
+    if (
+        petState.isDragging ||
+        !petState.isVisible ||
+        !Array.isArray(sitDown) ||
+        sitDown.length === 0
+    ) {
+        return;
+    }
+
+    const safeIndex = Math.max(0, Math.min(index, sitDown.length - 1));
+    petImage.src = sitDown[safeIndex];
+    applyScale(imageScale.sitDown);
+
+    if (safeIndex >= sitDown.length - 1) {
+        if (typeof onComplete === "function") {
+            onComplete();
+        }
+        return;
+    }
+
+    sitDownFrameTimeoutId = setTimeout(() => {
+        sitDownFrameTimeoutId = null;
+        playSitDownFrame(safeIndex + 1, onComplete);
+    }, SITDOWN_FRAME_DURATION);
+}
+
+function startSitDown(onComplete = null) {
+    if (
+        petState.isWakingUp ||
+        petState.isDragging ||
+        !petState.isVisible
+    ) {
+        return false;
+    }
+
+    if (
+        fallAnimationId !== null ||
+        sittingFallTimer !== null ||
+        standingTimer !== null ||
+        petState.interaction !== null ||
+        handWaveIntervalId !== null ||
+        tailBrushFrameTimeoutId !== null
+    ) {
+        resetIdleTimer();
+        return false;
+    }
+
+    stopWalking();
+    stopSittingAnimation();
+    stopSittingFall();
+    stopStandingTimer();
+    stopHandWaveAnimation();
+    stopFalling();
+    stopInteraction();
+
+    petState.action = "sitDown";
+    petState.direction = "idle";
+
+    liliana.className = "pet sitting";
+    petVisual.className = "pet sitting";
+
+    playSitDownFrame(0, onComplete);
+    return true;
+}
+
+// ==========================================
+// TAIL BRUSH
+// ==========================================
+const TAIL_BRUSH_FRAME_DURATION = 500;
+const TAIL_BRUSH_MAX_DURATION = 30000;
+
+let sitUpTimer = null;
+let tailBrushFrameTimeoutId = null;
+let tailBrushDurationTimeoutId = null;
+let brushTailFrameIndex = 0;
+
+function stopBrushTailTimers() {
+    if (tailBrushFrameTimeoutId !== null) {
+        clearTimeout(tailBrushFrameTimeoutId);
+        tailBrushFrameTimeoutId = null;
+    }
+    if (tailBrushDurationTimeoutId !== null) {
+        clearTimeout(tailBrushDurationTimeoutId);
+        tailBrushDurationTimeoutId = null;
+    }
+    if (sitUpTimer !== null) {
+        clearTimeout(sitUpTimer);
+        sitUpTimer = null;
+    }
+    
+}
+
+function cancelBrushTailSequence() {
+    stopBrushTailTimers();
+    petState.isBrushTail = false;
+    if (petState.action === "tailBrush" || petState.action === "sitUp") {
+        petState.action = null;
+    }
+    pendingAction = null;
+}
+
+function playTailBrushFrame(index = 0) {
+    if (
+        !petState.isBrushTail ||
+        petState.isDragging ||
+        !petState.isVisible ||
+        !Array.isArray(brushTail) ||
+        brushTail.length === 0
+    ) {
+        return;
+    }
+
+    clearTimeout(tailBrushFrameTimeoutId);
+    tailBrushFrameTimeoutId = null;
+
+    brushTailFrameIndex = ((index % brushTail.length) + brushTail.length) % brushTail.length;
+    petImage.src = brushTail[brushTailFrameIndex];
+    applyScale(imageScale.sittingFall);
+
+    const step = () => {
+        if (!petState.isBrushTail || petState.isDragging || !petState.isVisible) {
+            tailBrushFrameTimeoutId = null;
+            return;
+        }
+
+        brushTailFrameIndex = (brushTailFrameIndex + 1) % brushTail.length;
+        petImage.src = brushTail[brushTailFrameIndex];
+        applyScale(imageScale.sittingFall);
+
+        tailBrushFrameTimeoutId = setTimeout(step, TAIL_BRUSH_FRAME_DURATION);
+    };
+
+    tailBrushFrameTimeoutId = setTimeout(step, TAIL_BRUSH_FRAME_DURATION);
+}
+
+function startTailBrush() {
+    if (
+        petState.isBrushTail ||
+        petState.isSleeping ||
+        petState.isWakingUp ||
+        petState.isDragging ||
+        !petState.isVisible
+    ) {
+        return;
+    }
+
+    if (
+        fallAnimationId !== null ||
+        sittingFallTimer !== null ||
+        standingTimer !== null ||
+        petState.interaction !== null ||
+        handWaveIntervalId !== null
+    ) {
+        resetIdleTimer();
+        return;
+    }
+
+    stopIdleTimer();
+    stopSitDownAnimation();
+    stopWalking();
+    stopSittingAnimation();
+    stopSittingFall();
+    stopStandingTimer();
+    stopHandWaveAnimation();
+    stopFalling();
+    stopInteraction();
+    stopBrushTailTimers();
+
+    petState.isBrushTail = true;
+    petState.action = "tailBrush";
+    petState.pose = "sittingFall";
+    petState.direction = "idle";
+
+    liliana.className = "pet tailBrush";
+    petVisual.className = "pet tailBrush";
+
+    const startedSitDown = startSitDown(() => {
+        if (!petState.isBrushTail) return;
+        liliana.className = "pet tailBrush";
+        petVisual.className = "pet tailBrush";
+        playTailBrushFrame(0);
+    });
+
+    if (!startedSitDown) {
+        playTailBrushFrame(0);
+    }
+
+    tailBrushDurationTimeoutId = setTimeout(() => {
+        tailBrushDurationTimeoutId = null;
+        cancelBrushTail();
+    }, TAIL_BRUSH_MAX_DURATION);
+
+    saveLilianaState();
+}
+
+function cancelBrushTail() {
+    if (!petState.isBrushTail) {
+        return;
+    }
+
+    stopIdleTimer();
+    stopBrushTailTimers();
+
+    petState.isBrushTail = false;
+    petState.action = "sitUp";
+
+    stopSittingAnimation();
+    stopWalking();
+    stopHandWaveAnimation();
+
+    if (!petState.isVisible || petState.isDragging) {
+        petState.action = null;
+        pendingAction = null;
+        return;
+    }
+
+    
+        sitTimeout = null;
+        if (!petState.isVisible || petState.isDragging) return;
+        petImage.src = petImages.sitDown;
+        applyScale(imageScale.sittingFall);
+    
+
+    sitUpTimer = setTimeout(() => {
+        sitUpTimer = null;
+
+        if (!petState.isVisible || petState.isDragging) {
+            petState.action = null;
+            pendingAction = null;
+            return;
+        }
+
+        setPose("standing");
+        petState.action = null;
+
+        const action = pendingAction;
+        pendingAction = null;
+
+        if (typeof action === "function") {
+            action();
+        } else {
+            resetIdleTimer();
+            startWalking();
+        }
+    }, 1000);
 }  
 
 // ==========================================
@@ -836,7 +1115,7 @@ function scheduleNextWalkStep() {
             startWalking();  
         }  
 
-    }, 4000);  
+    }, 8000);  
 }  
 
 function startWalking() {  
@@ -1108,26 +1387,24 @@ function stopInteraction() {
 
 // ==========================================  
 // SLEEP MANAGER  
-// ==========================================
-  
+// ==========================================  
 let sleepTimeout = null
-
 function playSleepFrame(index = 0) {  
     if (!petState.isSleeping) return;  
 
     petImage.src = sleepFrames[index];  
 
     applyScale(imageScale.sleep);  
-    
+  
     clearTimeout(sleepTimeout)
     sleepTimeout = setTimeout(() => {
         sleepTimeout = null
         sleepFrameTimeoutId = null
         wakeFromSleep()
     }, 190000)
-
+  
     if (index >= sleepFrames.length - 1) {  
-        return;  
+      return;
     }  
 
     sleepFrameTimeoutId = setTimeout(() => {  
@@ -1165,16 +1442,26 @@ function startSleeping() {
     stopFalling();  
 
     stopInteraction();  
+  
+        petState.isSleeping = true;  
+        petState.action = "sleeping";  
+        petState.pose = "sleeping";  
+        petState.direction = "idle";
+        liliana.className = "pet sleeping";
+        petVisual.className = "pet sleeping";
+    const startedSitDown = startSitDown(() => {
+        if (!petState.isSleeping) return;
+  
 
-    petState.isSleeping = true;  
-    petState.action = "sleeping";  
-    petState.pose = "sleeping";  
-    petState.direction = "idle";  
+        liliana.className = "pet sleeping";
+        petVisual.className = "pet sleeping";
+        
+        playSleepFrame(0);
+    });
 
-    liliana.className = "pet sleeping";  
-    petVisual.className = "pet sleeping";  
-
-    playSleepFrame(0);  
+    if (!startedSitDown) {
+        playSleepFrame(0);
+    }
     saveLilianaState();
 }  
 
@@ -1259,6 +1546,7 @@ function wakeFromSleep() {
                 action();  
             } else {  
                 resetIdleTimer();  
+                startWalking()
             }  
 
         }, 700);  
@@ -1294,7 +1582,12 @@ function resetIdleTimer() {
     }  
 
     idleTimeoutId = setTimeout(() => {  
-        startSleeping();  
+      if (Math.random() < 0.5) {
+        startSleeping()
+      }
+      else {
+        startTailBrush();
+      }
     }, IDLE_SLEEP_DELAY);  
 }  
 
@@ -1337,7 +1630,8 @@ function executeAction(actionName, payload = {}) {
                 stopWalking();  
                 stopSittingAnimation();  
                 stopHandWaveAnimation();  
-           
+                handleBubblePoke(payload.action, "click");  
+        
                 interact(payload.action); 
 
                 saveLilianaState();
@@ -1408,7 +1702,11 @@ function executeAction(actionName, payload = {}) {
         wakeFromSleep();  
         return;  
     }  
-
+    if (petState.isBrushTail) {
+        pendingAction = run
+        cancelBrushTail()
+        return;
+    }
     run();  
 }  
 
@@ -1431,12 +1729,14 @@ function beginDrag() {
     cancelWakeSequence();  
 
     stopInteraction();  
-
+    stopBrushTailTimers()
+    stopSitDownAnimation()
     stopSittingAnimation();  
     stopSittingFall();  
     stopHandWaveAnimation();  
     stopStandingTimer();  
     stopWalking();  
+    
 
     petState.isSleeping = false;  
     petState.isWakingUp = false;  
@@ -1595,7 +1895,6 @@ hitboxes.addEventListener("click", (event) => {
 
     if (petState.isDragging) return;  
 
-        handleBubblePoke(action, "click");  
         executeAction("click", {  
             action  
         });  
@@ -1751,7 +2050,8 @@ function cancelAllAnimations() {
     stopStandingTimer();  
     stopHandWaveAnimation();  
     stopFalling();  
-
+    stopBrushTailTimers()
+    stopSitDownAnimation()
     stopSleepSequence();  
     stopIdleTimer();  
 
@@ -1861,7 +2161,12 @@ if (
                 stopIdleTimer();  
                 startSleeping();  
                 break;  
-            }  
+            }
+            case "LILIANA_BRUSH_TAIL": {  
+                stopIdleTimer();  
+                startTailBrush();  
+                break;  
+            }
 
             case "LILIANA_HELLO": {  
                 if (!petState.isVisible) {  
