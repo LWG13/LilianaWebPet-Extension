@@ -1010,6 +1010,9 @@ function startFalling() {
     stopFalling();  
     stopSittingFall();  
     stopHandWaveAnimation();  
+    cancelBrushTail()
+    stopSleepSequence()
+    cancelWakeSequence()
 
     setPose("falling");  
     hitboxes.style.pointerEvents = "none";  
@@ -1727,7 +1730,8 @@ function beginDrag() {
     stopIdleTimer();  
     stopSleepSequence();  
     cancelWakeSequence();  
-
+    cancelBrushTail()
+    
     stopInteraction();  
     stopBrushTailTimers()
     stopSitDownAnimation()
