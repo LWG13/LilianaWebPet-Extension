@@ -675,7 +675,6 @@ function cancelBrushTail() {
     }
 
     
-        sitTimeout = null;
         if (!petState.isVisible || petState.isDragging) return;
         petImage.src = petImages.sitDown;
         applyScale(imageScale.sittingFall);
@@ -1583,15 +1582,16 @@ function resetIdleTimer() {
     ) {  
         return;  
     }  
-
-    idleTimeoutId = setTimeout(() => {  
+    
+     idleTimeoutId = setTimeout(() => {  
       if (Math.random() < 0.5) {
         startSleeping()
       }
       else {
         startTailBrush();
       }
-    }, IDLE_SLEEP_DELAY);  
+     }, IDLE_SLEEP_DELAY);  
+    
 }  
 
 // ==========================================  
@@ -1963,9 +1963,10 @@ function applySavedLilianaState(onDone) {
     }
 
     if (saved.isVisible === false) {
-      cancelAllAnimations();
       petState.isVisible = false;
       liliana.style.display = "none";
+      cancelAllAnimations();
+      
       if (typeof onDone === "function") onDone(true);
       return;
     }
@@ -2046,30 +2047,57 @@ window.addEventListener("resize", () => {
 });  
 
  
-function cancelAllAnimations() {  
-    resetBubbleState();  
-    stopWalking();  
-    stopSittingAnimation();  
-    stopSittingFall();  
-    stopStandingTimer();  
-    stopHandWaveAnimation();  
-    stopFalling();  
-    stopBrushTailTimers()
-    stopSitDownAnimation()
-    stopSleepSequence();  
-    stopIdleTimer();  
+function cancelAllAnimations() {
+    resetBubbleState();
 
-    stopInteraction();  
-    cancelWakeSequence();  
+    // Idle
+    stopIdleTimer();
 
-    petState.isDragging = false;  
-    petState.isSleeping = false;  
-    petState.isWakingUp = false;  
+    // Walking
+    stopWalking();
 
-    petState.action = null;  
-    petState.direction = "idle";  
-}  
+    // Sitting
+    stopSittingAnimation();
+    stopSittingFall();
+    stopStandingTimer();
 
+    // Sit down
+    stopSitDownAnimation();
+
+    // Tail brush
+    cancelBrushTailSequence();
+
+    // Sleep
+    stopSleepSequence();
+    clearTimeout(sleepTimeout);
+    sleepTimeout = null;
+
+    // Wake up
+    cancelWakeSequence();
+
+    // Compliment
+    if (complimentFrameIntervalId !== null) {
+        clearTimeout(complimentFrameIntervalId);
+        complimentFrameIntervalId = null;
+    }
+
+    // Other animations
+    stopHandWaveAnimation();
+    stopFalling();
+    stopInteraction();
+
+    // Clear remaining states
+    petState.isDragging = false;
+    petState.isSleeping = false;
+    petState.isWakingUp = false;
+    petState.isBrushTail = false;
+
+    petState.interaction = null;
+    petState.action = null;
+    petState.direction = "idle";
+
+    pendingAction = null;
+}
 function summonLiliana() {  
     liliana.style.display = "";  
     petState.isVisible = true;  
@@ -2102,11 +2130,11 @@ function toggleVisibility() {
     const isHidden = liliana.style.display === "none";  
 
     if (!isHidden) {  
-        cancelAllAnimations();  
+        petState.isVisible = false;
 
-        petState.isVisible = false;  
+        liliana.style.display = "none";
 
-        liliana.style.display = "none";  
+        cancelAllAnimations();
       
         saveLilianaState()
 
