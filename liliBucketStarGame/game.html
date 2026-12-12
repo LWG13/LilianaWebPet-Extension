@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lili - Catch the Stars</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="page">
+    <section id="game-root" class="game">
+      <header class="game__header">
+        <div class="stat">
+          <span class="stat__label">ĐIỂM</span>
+          <div style= "display: flex;"><strong id="score">0</strong><strong id="getGold" style="padding-left: 5px; transition: 0.25s; color: yellow;"></strong></div>
+        </div>
+        <h1 class="game__title">Catch the Stars</h1>
+        <div class="stat stat--right">
+          <span class="stat__label">THỜI GIAN</span>
+          <strong><span id="time">60</span>s</strong>
+        </div>
+        <button class="game__close" id="close-game" type="button" aria-label="Thoát game">
+  ×
+        </button>
+      </header>
+
+      <div class="game__field" id="game-field" aria-label="Khu vực hứng sao">
+        <div class="game__hint" id="hint">Nhấn Bắt đầu để chơi</div>
+        <img class="bucket" id="bucket" src="./assets/bucket.png" alt="Giỏ hứng sao" draggable="false">
+        <div class="game__overlay" id="overlay">
+          <div class="result-card">
+            <h2 id="overlay-title">Sẵn sàng chưa?</h2>
+            <p id="overlay-message" >     Đạt 110 điểm để chiến thắng<br>
+                                    Kéo giỏ sang trái hoặc phải để hứng sao.</p>
+            <button id="start-button" type="button">Bắt đầu</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="game__footer">
+        <span>🔹 Sao xanh: 1 điểm</span>
+        <span>⭐ Sao vàng: 5 điểm (10%)</span>
+      </footer>
+    </section>
+  </main>
+  <script src="./bucketStarGame.js"></script>
+  <script>
+    createBucketStarGame({
+      root: document.querySelector("#game-root"),
+      assetsBase: "./assets/"
+    });
+  </script>
+</body>
+</html>
+ 
