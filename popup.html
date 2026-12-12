@@ -31,7 +31,7 @@
             display: flex;
             flex-direction: column;
             gap: 9px;
-            padding: 15px;
+            padding: 13px;
 
             background: rgba(255, 255, 255, 0.9);
             border: 1.5px solid #b9e2f5;
@@ -52,7 +52,7 @@
         }
 
         .subtitle {
-            margin: -5px 0 5px;
+            margin: -5px 0 3px;
             color: #91b5c9;
             font-size: 11px;
             text-align: center;
@@ -61,7 +61,7 @@
         .divider {
             width: 100%;
             height: 1px;
-            margin: 2px 0 4px;
+            margin: 1px 0;
             background: linear-gradient(
                 to right,
                 transparent,
@@ -73,7 +73,8 @@
         button {
             position: relative;
             width: 100%;
-            padding: 10px;
+            min-width: 0;
+            padding: 9px 5px;
 
             border: 1px solid #c4e5f5;
             border-radius: 9px;
@@ -86,7 +87,7 @@
 
             color: #397b9e;
             font-family: inherit;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 600;
             text-align: center;
 
@@ -109,9 +110,7 @@
             );
 
             border-color: #8bc9e8;
-
             box-shadow: 0 3px 9px rgba(90, 165, 205, 0.17);
-
             transform: translateY(-1px);
         }
 
@@ -125,7 +124,7 @@
             outline-offset: 3px;
         }
 
-        /* Nút nổi bật */
+        /* Nút ẩn / hiện */
         #toggle-pet {
             background: linear-gradient(135deg, #75bce3, #559fce);
             color: white;
@@ -137,11 +136,22 @@
             border-color: #448fc0;
         }
 
-        /* Nhóm tương tác */
-        #hello,
-        #complimentBeauty,
-        #complimentTail {
-            background: linear-gradient(135deg, #f5faff, #eaf6ff);
+        /* Nhóm nút điều khiển */
+        .control-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        /* Nhóm nút tương tác */
+        .action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .action-grid button {
+            min-height: 39px;
         }
 
         /* Nút ngủ */
@@ -156,8 +166,33 @@
             border-color: #aebbe9;
         }
 
+        /* Nút minigame */
+        #bucketStar {
+            min-height: 42px;
+            padding: 10px 6px;
+            font-size: 13px;
+            font-weight: 700;
+
+            color: #397b9e;
+            border-color: #91c9e9;
+
+            background: linear-gradient(
+                135deg,
+                #d9f0ff,
+                #c2e5fa
+            );
+        }
+
+        #bucketStar:hover {
+            background: linear-gradient(
+                135deg,
+                #c7eaff,
+                #aee0fa
+            );
+        }
+
         .footer {
-            margin-top: 3px;
+            margin-top: 0;
             color: #a0bdce;
             font-size: 10px;
             text-align: center;
@@ -177,36 +212,50 @@
             Ẩn / Hiện Liliana
         </button>
 
-        <button id="summon-pet" type="button">
-            Gọi Liliana
-        </button>
+        <div class="control-grid">
+            <button id="summon-pet" type="button">
+                Gọi Liliana
+            </button>
 
-        <button id="toggle-sit" type="button">
-            Đứng / Ngồi
-        </button>
+            <button id="toggle-sit" type="button">
+                Đứng / Ngồi
+            </button>
+        </div>
 
         <div class="divider"></div>
 
-        <button id="hello" type="button">
-            Chào Liliana
-        </button>
+        <div class="action-grid">
+            <button id="hello" type="button">
+                Chào Liliana
+            </button>
 
-        <button id="sleep" type="button">
-            Ngủ một chút
-        </button>
+            <button id="sleep" type="button">
+                Ngủ một chút
+            </button>
 
-        <button id="complimentBeauty" type="button">
-            Khen cô ấy xinh
-        </button>
+            <button id="complimentBeauty" type="button">
+                Khen cô ấy xinh
+            </button>
 
-        <button id="complimentTail" type="button">
-            Khen đuôi cô ấy
+            <button id="complimentTail" type="button">
+                Khen đuôi cô ấy
+            </button>
+
+            <button id="brushTail" type="button">
+                Chải chuốt chiếc đuôi
+            </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <button id="bucketStar" type="button">
+            ✨ Chơi game hứng sao
         </button>
 
         <div class="divider"></div>
 
         <div class="footer">
-           Made by LWG
+            Liliana
         </div>
 
     </div>
