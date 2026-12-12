@@ -36,4 +36,7 @@ document.getElementById("complimentBeauty")?.addEventListener("click", () => {
 document.getElementById("complimentTail")?.addEventListener("click", () => {
     sendToActiveTab({ type: "LILIANA_COMPLIMENT_TAIL" });
 });
+document.getElementById("bucketStar")?.addEventListener("click", () => {
+    sendToActiveTab({ type: "LILIANA_BUCKET_STAR" });
+});
 
