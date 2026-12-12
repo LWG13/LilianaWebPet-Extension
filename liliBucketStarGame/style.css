@@ -1,0 +1,189 @@
+* { box-sizing: border-box; }
+
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #071426;
+  color: #f5f8ff;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background:
+    radial-gradient(ellipse at 50% 15%, rgba(65, 139, 206, .28), transparent 55%),
+    linear-gradient(160deg, #102b49, #071426 70%);
+}
+
+.page { width: min(100%, 560px); }
+
+.game {
+  overflow: hidden;
+  border: 1px solid rgba(174, 218, 255, .25);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(24, 59, 91, .96), rgba(9, 26, 48, .98));
+  box-shadow: 0 22px 70px rgba(0, 0, 0, .35);
+}
+
+.game__header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: rgba(5, 19, 36, .45);
+  position: relative;
+}
+
+.game__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+
+  width: 34px;
+  height: 34px;
+
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 10;
+}
+
+.game__close:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+.game__title {
+  margin: 0;
+  color: #eaf6ff;
+  font-size: clamp(16px, 4vw, 21px);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.stat { display: grid; gap: 2px; }
+.stat--right { text-align: right; }
+.stat__label { color: #a9c8e3; font-size: 10px; letter-spacing: .12em; }
+.stat strong { color: #fff; font-size: 23px; font-variant-numeric: tabular-nums; }
+
+.game__field {
+  position: relative;
+  height: min(66vh, 520px);
+  min-height: 390px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background:
+    radial-gradient(ellipse at 50% 85%, rgba(62, 153, 216, .16), transparent 55%),
+    repeating-linear-gradient(0deg, transparent 0 47px, rgba(170, 218, 255, .035) 48px),
+    linear-gradient(180deg, #102d4b, #0a1d34);
+}
+
+.game__field::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(#d9f1ff 1px, transparent 1.5px);
+  background-size: 53px 61px;
+  opacity: .16;
+}
+
+.game__hint {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  left: 0;
+  width: 100%;
+  color: #b9d8f0;
+  text-align: center;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.bucket {
+  position: absolute;
+  z-index: 3;
+  width: 117px;
+  height: 110px;
+  object-fit: contain;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.falling-star {
+  position: absolute;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 0 7px rgba(82, 190, 255, .3));
+}
+
+.game__overlay {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(3, 13, 27, .62);
+  backdrop-filter: blur(5px);
+}
+
+.game__overlay[hidden] { display: none; }
+
+.result-card {
+  width: min(100%, 310px);
+  padding: 24px 20px;
+  border: 1px solid rgba(195, 229, 255, .3);
+  border-radius: 18px;
+  text-align: center;
+  background: linear-gradient(145deg, #20496d, #102b49);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .3);
+}
+
+.result-card h2 { margin: 0 0 8px; font-size: 23px; }
+.result-card p { margin: 0 0 20px; color: #c3d9eb; line-height: 1.5; }
+
+#start-button {
+  border: 0;
+  border-radius: 999px;
+  padding: 11px 28px;
+  color: #10243b;
+  font-weight: 700;
+  font-size: 15px;
+  background: linear-gradient(100deg, #a9e6ff, #f5d98b);
+  cursor: pointer;
+}
+#start-button:active { transform: scale(.97); }
+
+.game__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  padding: 13px 10px;
+  color: #c4d9eb;
+  font-size: 12px;
+}
+
+@media (max-width: 390px) {
+  body { padding: 8px; }
+  .game__header { padding: 12px 10px; }
+  .stat strong { font-size: 20px; }
+  .bucket { width: 102px; height: 96px; }
+  .falling-star { width: 34px; height: 34px; }
+}
