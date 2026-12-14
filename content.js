@@ -1,9 +1,8 @@
-
 function initLiliana() {
 // ==========================================
 // ASSET URL FUNCTION
 // ==========================================
-
+/*
 function assetUrl(path) {
     if (
         typeof chrome !== "undefined" &&
@@ -14,8 +13,13 @@ function assetUrl(path) {
     }
 
     return path;
-}
+} */
+const ASSET_BASE = "https://cdn.jsdelivr.net/gh/LWG13/LilianaWebPet-Extension@v1.0.0";
 
+function assetUrl(relativePath) {
+    const cleanPath = String(relativePath).replace(/^\/+/, "");
+    return `${ASSET_BASE}/${cleanPath}`;
+}
 // ==========================================
 // DOM
 // ==========================================
@@ -155,7 +159,6 @@ const sitDown = [
     ...Array.from({ length: 4 }, (_, i) =>
         assetUrl(`asset/sitDown/sitDown${i + 1}.png`)
     ),
-
 ];
 
 const brushTail = Array.from({ length: 4 }, (_, i) =>
@@ -183,6 +186,7 @@ const handWaveFrames = [
     assetUrl("asset/handWave/handWave1.png"),
     assetUrl("asset/handWave/handWave2.png")
 ];
+
 const interactionImages = {
     head: [
         assetUrl("asset/interaction/clickHead1.png"),
@@ -208,17 +212,6 @@ const interactionImages = {
     ]
 };
 
-const bubbleSound = [
-    new Audio(assetUrl("asset/sound/heh.mp3")),
-    new Audio(assetUrl("asset/sound/ehh.mp3")),
-    new Audio(assetUrl("asset/sound/laugh.mp3"))
-];
-
-const complimentSound = [
-    new Audio(assetUrl("asset/sound/ara-ara.mp3")),
-    new Audio(assetUrl("asset/sound/chuckle.mp3"))
-];
-
 const complimentBeauty = [
     assetUrl("asset/compliment/surprise.png"),
     ...Array.from({ length: 4 }, (_, i) =>
@@ -237,6 +230,154 @@ const complimentTail = [
     ...Array.from({ length: 3 }, (_, i) =>
         assetUrl(`asset/compliment/tailCompliment/showTail${3 - i}.png`)
     )
+];
+
+const bucketStarEmotion = {
+    win: Array.from({ length: 2 }, (_, i) =>
+        assetUrl(`asset/gameEmotion/win/win${i + 1}.png`)
+    ),
+    lose: assetUrl("asset/gameEmotion/loss/loss.png"),
+    catchStar: Array.from({ length: 2 }, (_, i) =>
+        assetUrl(`asset/gameEmotion/catchStar/catchStar${i + 1}.png`)
+    ),
+    missStar: Array.from({ length: 2 }, (_, i) =>
+        assetUrl(`asset/gameEmotion/missStar/missStar${i + 1}.png`)
+    )
+};
+
+// ==========================================
+// PRELOAD & LAG-SAFE IMAGE MANAGER
+// ==========================================
+
+const preloadedImageCache = new Map();
+const loadingImagePromises = new Map();
+
+function isImageReady(url) {
+    return Boolean(url && preloadedImageCache.has(url));
+}
+
+function loadImageSafely(url) {
+    if (!url) return Promise.resolve(null);
+
+    if (preloadedImageCache.has(url)) {
+        return Promise.resolve(preloadedImageCache.get(url));
+    }
+
+    if (loadingImagePromises.has(url)) {
+        return loadingImagePromises.get(url);
+    }
+
+    const promise = new Promise((resolve) => {
+        const img = new Image();
+
+        img.onload = () => {
+            preloadedImageCache.set(url, img);
+            loadingImagePromises.delete(url);
+            resolve(img);
+        };
+
+        img.onerror = () => {
+            loadingImagePromises.delete(url);
+            resolve(null);
+        };
+
+        img.src = url;
+    });
+
+    loadingImagePromises.set(url, promise);
+    return promise;
+}
+
+function preloadImages(urls) {
+    const list = Array.isArray(urls)
+        ? urls.filter(Boolean)
+        : [urls].filter(Boolean);
+
+    return Promise.all(list.map((url) => loadImageSafely(url)));
+}
+
+/**
+ * Gán URL an toàn:
+ * - Đã nằm trong cache: áp dụng ngay.
+ * - Chưa có: bắt đầu tải ngầm, chỉ áp dụng nếu trạng thái vẫn hợp lệ.
+ */
+function applyImageWhenReady(url, shouldApply = () => true) {
+    if (!url || !petImage) return;
+
+    if (isImageReady(url)) {
+        if (shouldApply() && petImage.src !== url) {
+            petImage.src = url;
+        }
+        return;
+    }
+
+    loadImageSafely(url).then((img) => {
+        if (img && shouldApply() && petImage.src !== url) {
+            petImage.src = url;
+        }
+    });
+}
+
+/**
+ * Đổi sang targetUrl nếu đã sẵn sàng.
+ * Nếu mạng lag khiến targetUrl chưa kịp tải xong:
+ * - Gọi preload ngầm cho targetUrl
+ * - Cho phép giữ frame hiện tại thêm tối đa maxWaitRetries nhịp (tránh skip đột ngột)
+ * - Nếu quá số nhịp chờ mà vẫn chưa về thì vẫn cho qua để không bị kẹt animation.
+ */
+function transitionFrameWithLagGuard({
+    targetUrl,
+    shouldApply = () => true,
+    retryCount = 0,
+    maxWaitRetries = 3,
+    onProceed
+}) {
+    if (!shouldApply()) return;
+
+    if (!targetUrl || isImageReady(targetUrl)) {
+        if (targetUrl && petImage.src !== targetUrl) {
+            petImage.src = targetUrl;
+        }
+        onProceed?.(true);
+        return;
+    }
+
+    preloadImages([targetUrl]);
+
+    if (retryCount < maxWaitRetries) {
+        onProceed?.(false, retryCount + 1);
+        return;
+    }
+
+    // Quá ngưỡng chờ khi mạng lag quá lâu -> vẫn tiếp tục luồng để không kẹt
+    onProceed?.(true, 0);
+}
+
+// Preload nhẹ các ảnh cốt lõi khi khởi tạo
+preloadImages([
+    petImages.standing,
+    petImages.sitting,
+    petImages.left,
+    petImages.right,
+    petImages.dragging,
+    petImages.falling,
+    ...sittingFrames,
+    ...handWaveFrames,
+    petImages.sittingFall
+]);
+
+// ==========================================
+// AUDIO
+// ==========================================
+const bubbleSound = [
+    new Audio(assetUrl("asset/sound/heh.mp3")),
+    new Audio(assetUrl("asset/sound/ehh.mp3")),
+    new Audio(assetUrl("asset/sound/laugh.mp3"))
+];
+
+const complimentSound = [
+    new Audio(assetUrl("asset/sound/ara-ara.mp3")),
+    new Audio(assetUrl("asset/sound/chuckle.mp3"))
 ];
 
 // ==========================================
@@ -409,13 +550,12 @@ function setPose(pose) {
     }
 
     petState.pose = pose;
-
-    petImage.src = petImages[pose];
-
     applyScale(imageScale[pose] ?? 1);
-
     liliana.className = `pet ${pose}`;
     petVisual.className = `pet ${pose}`;
+
+    const targetPose = pose;
+    applyImageWhenReady(petImages[pose], () => petState.pose === targetPose);
 }
 
 setPose("standing");
@@ -424,24 +564,11 @@ setPose("standing");
 // LILIANA GAME CONTROLLER
 // ==========================================
 
-const bucketStarEmotion = {
-    win: Array.from({ length: 2 }, (_, i) =>
-        assetUrl(`asset/gameEmotion/win/win${i + 1}.png`)
-    ),
-    lose: assetUrl("asset/gameEmotion/loss/loss.png"),
-    catchStar: Array.from({ length: 2 }, (_, i) =>
-        assetUrl(`asset/gameEmotion/catchStar/catchStar${i + 1}.png`)
-    ),
-    missStar: Array.from({ length: 2 }, (_, i) =>
-        assetUrl(`asset/gameEmotion/missStar/missStar${i + 1}.png`)
-    )
-};
-
 let emotionTimer = null;
 let emotionFrame = null;
 let emotionTimeout = null;
 let isPlayingEmotion = false;
-  
+
 function stopGameEmotion() {
     if (emotionTimer !== null) {
         clearInterval(emotionTimer);
@@ -457,19 +584,21 @@ function stopGameEmotion() {
         clearTimeout(emotionTimeout);
         emotionTimeout = null;
     }
-  isPlayingEmotion = false;
+    isPlayingEmotion = false;
 }
 
 function playGameEmotion(images, totalDuration = 3000, type, fn = null) {
     if (!isGameMode || !images?.length) return;
-  
-    if(isPlayingEmotion && type !== "win" && type !== "loss") return;
-  
-    stopGameEmotion();
 
-    isPlayingEmotion = true
-    
+    if (isPlayingEmotion && type !== "win" && type !== "loss") return;
+
+    stopGameEmotion();
+    preloadImages(images);
+
+    isPlayingEmotion = true;
+
     let index = 0;
+    let lagRetry = 0;
 
     const duration =
         type === "catchStar" ? 450 :
@@ -477,27 +606,41 @@ function playGameEmotion(images, totalDuration = 3000, type, fn = null) {
         type === "win" ? 350 :
         null;
 
-    petImage.src = images[0];
+    applyImageWhenReady(images[0], () => isGameMode);
 
-    
     if (type === "loss") {
         return;
     }
-  
+
     if (images.length === 1) {
         return;
     }
-  
-    fn?.()
-  
+
+    fn?.();
+
     emotionTimer = setInterval(() => {
         if (!isGameMode) {
             stopGameEmotion();
             return;
         }
 
-        index = (index + 1) % images.length;
-        petImage.src = images[index];
+        const nextIndex = (index + 1) % images.length;
+        const candidateUrl = images[nextIndex];
+
+        transitionFrameWithLagGuard({
+            targetUrl: candidateUrl,
+            shouldApply: () => isGameMode,
+            retryCount: lagRetry,
+            maxWaitRetries: 2,
+            onProceed: (shouldAdvance, nextRetry = 0) => {
+                if (shouldAdvance) {
+                    index = nextIndex;
+                    lagRetry = 0;
+                } else {
+                    lagRetry = nextRetry;
+                }
+            }
+        });
     }, duration);
 
     if (type === "win") {
@@ -508,11 +651,10 @@ function playGameEmotion(images, totalDuration = 3000, type, fn = null) {
         stopGameEmotion();
 
         isPlayingEmotion = false;
-      
+
         if (!isGameMode) return;
 
         setPose("standing");
-
     }, totalDuration);
 }
 
@@ -556,8 +698,8 @@ function enterGameMode() {
     liliana.style.left = "75%";
     liliana.style.top = "auto";
     liliana.style.bottom = "1px";
-    liliana.style.width = "80px"
-    liliana.style.height = "80px"
+    liliana.style.width = "80px";
+    liliana.style.height = "80px";
     liliana.style.transform = "translateX(-50%)";
 
     hitboxes.style.pointerEvents = "none";
@@ -588,8 +730,8 @@ function exitGameMode() {
         liliana.style.bottom = "auto";
         liliana.style.left = `${savedGameModeState.left}px`;
         liliana.style.top = `${savedGameModeState.top}px`;
-        liliana.style.width ="100px"
-        liliana.style.height = "100px"
+        liliana.style.width = "100px";
+        liliana.style.height = "100px";
     }
 
     hitboxes.style.pointerEvents = "auto";
@@ -612,21 +754,21 @@ function exitGameMode() {
 
 const lilianaGameController = {
     gameStart() {
-         if (isGameMode) {
-           isGameFinished = false;
-           stopGameEmotion();
-           setPose("standing");
-           return;
-         }
+        if (isGameMode) {
+            isGameFinished = false;
+            stopGameEmotion();
+            setPose("standing");
+            return;
+        }
         enterGameMode();
     },
 
     catchStar() {
         if (!isGameMode || isGameFinished) return;
-        if (Math.random() >= 0.65) { 
-         return;
+        if (Math.random() >= 0.65) {
+            return;
         }
-        
+
         playGameEmotion(
             bucketStarEmotion.catchStar,
             3500,
@@ -637,11 +779,11 @@ const lilianaGameController = {
 
     missStar() {
         if (!isGameMode || isGameFinished) return;
-       
+
         if (Math.random() >= 0.65) {
-          return;
+            return;
         }
-      
+
         playGameEmotion(
             bucketStarEmotion.missStar,
             3500,
@@ -654,8 +796,8 @@ const lilianaGameController = {
         if (!isGameMode || isGameFinished) return;
 
         isGameFinished = true;
-        
-        handleBubblePoke("gameEmotion", "win")
+
+        handleBubblePoke("gameEmotion", "win");
         playGameEmotion(
             bucketStarEmotion.win,
             0,
@@ -667,8 +809,8 @@ const lilianaGameController = {
         if (!isGameMode || isGameFinished) return;
 
         isGameFinished = true;
-      
-        handleBubblePoke("gameEmotion", "lose")
+
+        handleBubblePoke("gameEmotion", "lose");
         playGameEmotion(
             [bucketStarEmotion.lose],
             0,
@@ -680,8 +822,9 @@ const lilianaGameController = {
         exitGameMode();
     }
 };
-  
-  window.lilianaGameController = lilianaGameController;
+
+window.lilianaGameController = lilianaGameController;
+
 // ==========================================
 // SITTING ANIMATION
 // ==========================================
@@ -714,9 +857,10 @@ function startSittingAnimation() {
         return;
     }
 
+    preloadImages(sittingFrames);
     sittingFrameIndex = 0;
 
-    petImage.src = sittingFrames[0];
+    applyImageWhenReady(sittingFrames[0], () => petState.pose === "sitting");
     applyScale(imageScale.sitting);
 
     sittingIntervalId = setInterval(() => {
@@ -735,7 +879,10 @@ function startSittingAnimation() {
         sittingFrameIndex =
             (sittingFrameIndex + 1) % sittingFrames.length;
 
-        petImage.src = sittingFrames[sittingFrameIndex];
+        applyImageWhenReady(
+            sittingFrames[sittingFrameIndex],
+            () => petState.pose === "sitting"
+        );
 
         applyScale(imageScale.sitting);
     }, 1000);
@@ -755,7 +902,7 @@ function stopSitDownAnimation() {
     }
 }
 
-function playSitDownFrame(index = 0, onComplete = null) {
+function playSitDownFrame(index = 0, onComplete = null, retryCount = 0) {
     if (isGameMode) return;
 
     stopSitDownAnimation();
@@ -769,21 +916,38 @@ function playSitDownFrame(index = 0, onComplete = null) {
         return;
     }
 
+    preloadImages(sitDown);
+
     const safeIndex = Math.max(0, Math.min(index, sitDown.length - 1));
-    petImage.src = sitDown[safeIndex];
     applyScale(imageScale.sitDown);
 
-    if (safeIndex >= sitDown.length - 1) {
-        if (typeof onComplete === "function") {
-            onComplete();
-        }
-        return;
-    }
+    transitionFrameWithLagGuard({
+        targetUrl: sitDown[safeIndex],
+        shouldApply: () => !isGameMode && !petState.isDragging && petState.isVisible,
+        retryCount,
+        maxWaitRetries: 2,
+        onProceed: (shouldAdvance, nextRetry = 0) => {
+            if (!shouldAdvance) {
+                sitDownFrameTimeoutId = setTimeout(() => {
+                    sitDownFrameTimeoutId = null;
+                    playSitDownFrame(safeIndex, onComplete, nextRetry);
+                }, SITDOWN_FRAME_DURATION);
+                return;
+            }
 
-    sitDownFrameTimeoutId = setTimeout(() => {
-        sitDownFrameTimeoutId = null;
-        playSitDownFrame(safeIndex + 1, onComplete);
-    }, SITDOWN_FRAME_DURATION);
+            if (safeIndex >= sitDown.length - 1) {
+                if (typeof onComplete === "function") {
+                    onComplete();
+                }
+                return;
+            }
+
+            sitDownFrameTimeoutId = setTimeout(() => {
+                sitDownFrameTimeoutId = null;
+                playSitDownFrame(safeIndex + 1, onComplete, 0);
+            }, SITDOWN_FRAME_DURATION);
+        }
+    });
 }
 
 function startSitDown(onComplete = null) {
@@ -867,7 +1031,7 @@ function cancelBrushTailSequence() {
     pendingAction = null;
 }
 
-function playTailBrushFrame(index = 0) {
+function playTailBrushFrame(index = 0, retryCount = 0) {
     if (isGameMode) return;
 
     if (
@@ -883,24 +1047,30 @@ function playTailBrushFrame(index = 0) {
     clearTimeout(tailBrushFrameTimeoutId);
     tailBrushFrameTimeoutId = null;
 
-    brushTailFrameIndex = ((index % brushTail.length) + brushTail.length) % brushTail.length;
-    petImage.src = brushTail[brushTailFrameIndex];
+    preloadImages(brushTail);
+
+    const normalizedIndex = ((index % brushTail.length) + brushTail.length) % brushTail.length;
     applyScale(imageScale.sittingFall);
 
-    const step = () => {
-        if (!petState.isBrushTail || petState.isDragging || !petState.isVisible) {
-            tailBrushFrameTimeoutId = null;
-            return;
+    transitionFrameWithLagGuard({
+        targetUrl: brushTail[normalizedIndex],
+        shouldApply: () => !isGameMode && petState.isBrushTail && !petState.isDragging && petState.isVisible,
+        retryCount,
+        maxWaitRetries: 3,
+        onProceed: (shouldAdvance, nextRetry = 0) => {
+            if (!shouldAdvance) {
+                tailBrushFrameTimeoutId = setTimeout(() => {
+                    playTailBrushFrame(normalizedIndex, nextRetry);
+                }, TAIL_BRUSH_FRAME_DURATION);
+                return;
+            }
+
+            brushTailFrameIndex = normalizedIndex;
+            tailBrushFrameTimeoutId = setTimeout(() => {
+                playTailBrushFrame(brushTailFrameIndex + 1, 0);
+            }, TAIL_BRUSH_FRAME_DURATION);
         }
-
-        brushTailFrameIndex = (brushTailFrameIndex + 1) % brushTail.length;
-        petImage.src = brushTail[brushTailFrameIndex];
-        applyScale(imageScale.sittingFall);
-
-        tailBrushFrameTimeoutId = setTimeout(step, TAIL_BRUSH_FRAME_DURATION);
-    };
-
-    tailBrushFrameTimeoutId = setTimeout(step, TAIL_BRUSH_FRAME_DURATION);
+    });
 }
 
 function startTailBrush() {
@@ -937,6 +1107,8 @@ function startTailBrush() {
     stopFalling();
     stopInteraction();
     stopBrushTailTimers();
+
+    preloadImages(brushTail);
 
     petState.isBrushTail = true;
     petState.action = "tailBrush";
@@ -989,7 +1161,7 @@ function cancelBrushTail() {
     }
 
     if (!petState.isVisible || petState.isDragging) return;
-    petImage.src = petImages.sitDown;
+    applyImageWhenReady(petImages.sitDown, () => !petState.isDragging && petState.isVisible);
     applyScale(imageScale.sittingFall);
 
     sitUpTimer = setTimeout(() => {
@@ -1041,6 +1213,7 @@ function canCompliment() {
 function stopComplimentAnimation(autoWalk = false) {
     if (complimentFrameIntervalId !== null) {
         clearInterval(complimentFrameIntervalId);
+        clearTimeout(complimentFrameIntervalId);
         complimentFrameIntervalId = null;
     }
 
@@ -1053,19 +1226,19 @@ function stopComplimentAnimation(autoWalk = false) {
     }
 }
 
-function playComplimentFrame(index = 0, isBeautyOrTail) {
+function playComplimentFrame(index = 0, isBeautyOrTail, retryCount = 0) {
     if (isGameMode || petState.action !== "happy") return;
 
     const complimentFrames = isBeautyOrTail === "beauty"
         ? complimentBeauty
         : complimentTail;
 
+    preloadImages(complimentFrames);
+
     if (index >= complimentFrames.length) {
         stopComplimentAnimation(true);
         return;
     }
-
-    petImage.src = complimentFrames[index];
 
     applyScale(imageScale.standing);
 
@@ -1073,10 +1246,22 @@ function playComplimentFrame(index = 0, isBeautyOrTail) {
         ? LILIANA_COMPLIMENT_FRAME_5_INTERVAL
         : LILIANA_COMPLIMENT_NORMAL_INTERVAL;
 
-    complimentFrameIntervalId = setTimeout(() => {
-        complimentFrameIntervalId = null;
-        playComplimentFrame(index + 1, isBeautyOrTail);
-    }, delay);
+    transitionFrameWithLagGuard({
+        targetUrl: complimentFrames[index],
+        shouldApply: () => !isGameMode && petState.action === "happy",
+        retryCount,
+        maxWaitRetries: 3,
+        onProceed: (shouldAdvance, nextRetry = 0) => {
+            complimentFrameIntervalId = setTimeout(() => {
+                complimentFrameIntervalId = null;
+                if (shouldAdvance) {
+                    playComplimentFrame(index + 1, isBeautyOrTail, 0);
+                } else {
+                    playComplimentFrame(index, isBeautyOrTail, nextRetry);
+                }
+            }, delay);
+        }
+    });
 }
 
 function startComplimentAnimation(payload) {
@@ -1086,6 +1271,11 @@ function startComplimentAnimation(payload) {
     stopWalking();
 
     if (!canCompliment()) return;
+
+    const complimentFrames = payload === "beauty"
+        ? complimentBeauty
+        : complimentTail;
+    preloadImages(complimentFrames);
 
     setPose("standing");
 
@@ -1124,7 +1314,6 @@ function updateBubblePosition() {
 }
 
 function playRandomBubbleSound(soundList) {
-    
     if (handWaveIntervalId !== null || handWaveTimeoutId !== null) return;
 
     if (!Array.isArray(soundList) || soundList.length === 0) return;
@@ -1179,7 +1368,7 @@ function showBubble(quote, gameQuote = false) {
     } else if (!canBubble()) {
         return;
     }
-  
+
     clearTimeout(bubbleHideTimer);
 
     bubbleSpeech.textContent = quote;
@@ -1269,9 +1458,9 @@ function complimentOption(option) {
     showBubble(quote);
     playRandomBubbleSound(complimentSound);
 }
-  
+
 function gameEmotionOption(option) {
-  if (!isGameMode || !option) return;
+    if (!isGameMode || !option) return;
 
     pokeCount += 1;
     clearTimeout(idleResetTimer);
@@ -1284,6 +1473,7 @@ function gameEmotionOption(option) {
     const quote = pickRandomQuote(LILI_QUOTES_BY_PART.gameEmotion.bucketStarGame[option]);
     showBubble(quote, true);
 }
+
 function handleBubblePoke(part = "default", option = "default") {
     if (part === "gameEmotion") {
         gameEmotionOption(option);
@@ -1660,6 +1850,8 @@ function startHandWaveAnimation() {
 
     if (!canWaveHand()) return;
 
+    preloadImages(handWaveFrames);
+
     setPose("standing");
 
     petState.direction = "idle";
@@ -1668,7 +1860,7 @@ function startHandWaveAnimation() {
 
     handWaveFrameIndex = 0;
 
-    petImage.src = handWaveFrames[0];
+    applyImageWhenReady(handWaveFrames[0], () => canWaveHand() && petState.action === "hello");
 
     applyScale(imageScale.standing);
 
@@ -1683,7 +1875,10 @@ function startHandWaveAnimation() {
         handWaveFrameIndex =
             (handWaveFrameIndex + 1) % handWaveFrames.length;
 
-        petImage.src = handWaveFrames[handWaveFrameIndex];
+        applyImageWhenReady(
+            handWaveFrames[handWaveFrameIndex],
+            () => canWaveHand() && petState.action === "hello"
+        );
 
         applyScale(imageScale.standing);
 
@@ -1698,6 +1893,7 @@ function startHandWaveAnimation() {
 // INTERACTION
 // ==========================================
 let interactionFrameTimer = null;
+
 function clearInteractionTimers() {
     if (interactionTimer) {
         clearTimeout(interactionTimer);
@@ -1711,7 +1907,7 @@ function clearInteractionTimers() {
 
 function interact(action) {
     if (isGameMode) return;
-    
+
     const frames = interactionImages[action];
 
     if (!Array.isArray(frames) || frames.length === 0) {
@@ -1720,6 +1916,7 @@ function interact(action) {
     }
 
     clearInteractionTimers();
+    preloadImages(frames);
 
     stopWalking();
     stopSittingAnimation();
@@ -1729,7 +1926,12 @@ function interact(action) {
     petState.interaction = action;
 
     let frameIndex = 0;
-    petImage.src = frames[frameIndex];
+    let lagRetry = 0;
+
+    applyImageWhenReady(
+        frames[0],
+        () => !isGameMode && petState.action === "interaction" && petState.interaction === action
+    );
 
     applyScale(imageScale.interaction);
 
@@ -1739,14 +1941,33 @@ function interact(action) {
     const frameIntervalMs = 300;
     if (frames.length > 1) {
         interactionFrameTimer = setInterval(() => {
-            frameIndex += 1;
-
-            if (frameIndex < frames.length) {
-                petImage.src = frames[frameIndex];
-            } else {
+            if (isGameMode || petState.action !== "interaction" || petState.interaction !== action) {
                 clearInterval(interactionFrameTimer);
                 interactionFrameTimer = null;
+                return;
             }
+
+            const nextIndex = frameIndex + 1;
+            if (nextIndex >= frames.length) {
+                clearInterval(interactionFrameTimer);
+                interactionFrameTimer = null;
+                return;
+            }
+
+            transitionFrameWithLagGuard({
+                targetUrl: frames[nextIndex],
+                shouldApply: () => !isGameMode && petState.action === "interaction" && petState.interaction === action,
+                retryCount: lagRetry,
+                maxWaitRetries: 2,
+                onProceed: (shouldAdvance, nextRetry = 0) => {
+                    if (shouldAdvance) {
+                        frameIndex = nextIndex;
+                        lagRetry = 0;
+                    } else {
+                        lagRetry = nextRetry;
+                    }
+                }
+            });
         }, frameIntervalMs);
     }
 
@@ -1778,19 +1999,19 @@ function stopInteraction() {
     liliana.classList.remove("interacting");
     petVisual.classList.remove("interacting");
 }
+
 // ==========================================
 // SLEEP MANAGER
 // ==========================================
 
 let sleepTimeout = null;
 
-function playSleepFrame(index = 0) {
+function playSleepFrame(index = 0, retryCount = 0) {
     if (isGameMode) return;
 
     if (!petState.isSleeping) return;
 
-    petImage.src = sleepFrames[index];
-
+    preloadImages(sleepFrames);
     applyScale(imageScale.sleep);
 
     clearTimeout(sleepTimeout);
@@ -1801,14 +2022,32 @@ function playSleepFrame(index = 0) {
         wakeFromSleep();
     }, 190000);
 
-    if (index >= sleepFrames.length - 1) {
-        return;
-    }
+    const safeIndex = Math.max(0, Math.min(index, sleepFrames.length - 1));
 
-    sleepFrameTimeoutId = setTimeout(() => {
-        sleepFrameTimeoutId = null;
-        playSleepFrame(index + 1);
-    }, SLEEP_FRAME_DURATION);
+    transitionFrameWithLagGuard({
+        targetUrl: sleepFrames[safeIndex],
+        shouldApply: () => !isGameMode && petState.isSleeping,
+        retryCount,
+        maxWaitRetries: 3,
+        onProceed: (shouldAdvance, nextRetry = 0) => {
+            if (!shouldAdvance) {
+                sleepFrameTimeoutId = setTimeout(() => {
+                    sleepFrameTimeoutId = null;
+                    playSleepFrame(safeIndex, nextRetry);
+                }, SLEEP_FRAME_DURATION);
+                return;
+            }
+
+            if (safeIndex >= sleepFrames.length - 1) {
+                return;
+            }
+
+            sleepFrameTimeoutId = setTimeout(() => {
+                sleepFrameTimeoutId = null;
+                playSleepFrame(safeIndex + 1, 0);
+            }, SLEEP_FRAME_DURATION);
+        }
+    });
 }
 
 function startSleeping() {
@@ -1833,6 +2072,8 @@ function startSleeping() {
         resetIdleTimer();
         return;
     }
+
+    preloadImages(sleepFrames);
 
     stopWalking();
     stopSittingAnimation();
@@ -1875,6 +2116,7 @@ function playWakingUp(onComplete = () => {}) {
     if (isGameMode) return;
 
     clearTimeout(wakingUpTimer);
+    preloadImages(wakingUpFrames);
 
     petState.pose = "wakingUp";
 
@@ -1886,22 +2128,37 @@ function playWakingUp(onComplete = () => {}) {
     applyScale(imageScale.sleep);
 
     let frameIndex = 0;
+    let lagRetry = 0;
 
     function playFrame() {
-        petImage.src = wakingUpFrames[frameIndex];
+        transitionFrameWithLagGuard({
+            targetUrl: wakingUpFrames[frameIndex],
+            shouldApply: () => !isGameMode && petState.isWakingUp,
+            retryCount: lagRetry,
+            maxWaitRetries: 2,
+            onProceed: (shouldAdvance, nextRetry = 0) => {
+                if (!shouldAdvance) {
+                    lagRetry = nextRetry;
+                    wakingUpTimer = setTimeout(playFrame, 200);
+                    return;
+                }
 
-        if (frameIndex >= wakingUpFrames.length - 1) {
-            wakingUpTimer = setTimeout(() => {
-                wakingUpTimer = null;
-                onComplete();
-            }, 1200);
+                lagRetry = 0;
 
-            return;
-        }
+                if (frameIndex >= wakingUpFrames.length - 1) {
+                    wakingUpTimer = setTimeout(() => {
+                        wakingUpTimer = null;
+                        onComplete();
+                    }, 1200);
 
-        frameIndex++;
+                    return;
+                }
 
-        wakingUpTimer = setTimeout(playFrame, 200);
+                frameIndex++;
+
+                wakingUpTimer = setTimeout(playFrame, 200);
+            }
+        });
     }
 
     playFrame();
@@ -1919,6 +2176,7 @@ function wakeFromSleep() {
 
     stopIdleTimer();
     stopSleepSequence();
+    preloadImages(wakingUpFrames);
 
     petState.isSleeping = false;
     petState.isWakingUp = true;
@@ -2585,34 +2843,41 @@ function toggleVisibility() {
 }
 
 function openBucketStarGame() {
-  if (document.querySelector("#lili-game-host")) return;
+    if (document.querySelector("#lili-game-host")) return;
 
-  const gameHost = document.createElement("div");
-  gameHost.id = "lili-game-host";
+    preloadImages([
+        ...bucketStarEmotion.win,
+        bucketStarEmotion.lose,
+        ...bucketStarEmotion.catchStar,
+        ...bucketStarEmotion.missStar
+    ]);
 
-  const shadow = gameHost.attachShadow({ mode: "open" });
+    const gameHost = document.createElement("div");
+    gameHost.id = "lili-game-host";
 
-  const gameRoot = document.createElement("section");
-  gameRoot.className = "game";
-  gameHost.style.position = "fixed";
-  gameHost.style.inset = "0";
-  gameHost.style.zIndex = "2147483646";
-  
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = chrome.runtime.getURL("liliBucketStarGame/style.css");
+    const shadow = gameHost.attachShadow({ mode: "open" });
 
-  shadow.appendChild(link);
-  shadow.appendChild(gameRoot);
-  document.body.appendChild(gameHost);
+    const gameRoot = document.createElement("section");
+    gameRoot.className = "game";
+    gameHost.style.position = "fixed";
+    gameHost.style.inset = "0";
+    gameHost.style.zIndex = "2147483646";
 
-  const game = createBucketStarGame({
-    root: gameRoot,
-    assetsBase: chrome.runtime.getURL("liliBucketStarGame/assets/"),
-    onClose: () => {
-      gameHost.remove();
-    }
-  });
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = chrome.runtime.getURL("liliBucketStarGame/style.css");
+
+    shadow.appendChild(link);
+    shadow.appendChild(gameRoot);
+    document.body.appendChild(gameHost);
+
+    const game = createBucketStarGame({
+        root: gameRoot,
+        assetsBase: chrome.runtime.getURL("liliBucketStarGame/assets/"),
+        onClose: () => {
+            gameHost.remove();
+        }
+    });
 }
 
 if (
@@ -2711,18 +2976,18 @@ if (
 
                 break;
             }
-          case "LILIANA_BUCKET_STAR":
-            if (!petState.isVisible) {
+            case "LILIANA_BUCKET_STAR":
+                if (!petState.isVisible) {
                     liliana.style.display = "";
                     petState.isVisible = true;
                 }
 
                 stopSittingFall();
-            
-                openBucketStarGame()
+
+                openBucketStarGame();
 
                 break;
-          }
+        }
     });
 }
 
