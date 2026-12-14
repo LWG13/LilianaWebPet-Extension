@@ -183,14 +183,29 @@ const handWaveFrames = [
     assetUrl("asset/handWave/handWave1.png"),
     assetUrl("asset/handWave/handWave2.png")
 ];
-
 const interactionImages = {
-    head: assetUrl("asset/interaction/clickHead.png"),
-    body: assetUrl("asset/interaction/clickBody.png"),
-    tail: assetUrl("asset/interaction/clickTail.png"),
-    ear: assetUrl("asset/interaction/clickEar.png"),
-    doubleClick: assetUrl("asset/interaction/doubleClick.png"),
-    drag: assetUrl("asset/interaction/drag.png")
+    head: [
+        assetUrl("asset/interaction/clickHead1.png"),
+        assetUrl("asset/interaction/clickHead2.png"),
+        assetUrl("asset/interaction/clickHead3.png")
+    ],
+    body: [
+        assetUrl("asset/interaction/clickBody1.png"),
+        assetUrl("asset/interaction/clickBody2.png"),
+        assetUrl("asset/interaction/clickBody3.png")
+    ],
+    tail: [
+        assetUrl("asset/interaction/clickTail1.png"),
+        assetUrl("asset/interaction/clickTail2.png"),
+        assetUrl("asset/interaction/clickTail3.png")
+    ],
+    ear: [
+        assetUrl("asset/interaction/clickEar1.png"),
+        assetUrl("asset/interaction/clickEar2.png")
+    ],
+    drag: [
+        assetUrl("asset/interaction/drag.png")
+    ]
 };
 
 const bubbleSound = [
@@ -1682,18 +1697,29 @@ function startHandWaveAnimation() {
 // ==========================================
 // INTERACTION
 // ==========================================
+let interactionFrameTimer = null;
+function clearInteractionTimers() {
+    if (interactionTimer) {
+        clearTimeout(interactionTimer);
+        interactionTimer = null;
+    }
+    if (interactionFrameTimer) {
+        clearInterval(interactionFrameTimer);
+        interactionFrameTimer = null;
+    }
+}
 
 function interact(action) {
     if (isGameMode) return;
+    
+    const frames = interactionImages[action];
 
-    const imagePath = interactionImages[action];
-
-    if (!imagePath) {
+    if (!Array.isArray(frames) || frames.length === 0) {
         console.error("Unknown interaction:", action);
         return;
     }
 
-    clearTimeout(interactionTimer);
+    clearInteractionTimers();
 
     stopWalking();
     stopSittingAnimation();
@@ -1702,15 +1728,31 @@ function interact(action) {
     petState.action = "interaction";
     petState.interaction = action;
 
-    petImage.src = imagePath;
+    let frameIndex = 0;
+    petImage.src = frames[frameIndex];
 
     applyScale(imageScale.interaction);
 
     liliana.classList.add("interacting");
     petVisual.classList.add("interacting");
 
+    const frameIntervalMs = 300;
+    if (frames.length > 1) {
+        interactionFrameTimer = setInterval(() => {
+            frameIndex += 1;
+
+            if (frameIndex < frames.length) {
+                petImage.src = frames[frameIndex];
+            } else {
+                clearInterval(interactionFrameTimer);
+                interactionFrameTimer = null;
+            }
+        }, frameIntervalMs);
+    }
+
+    // Kết thúc interaction sau 4000ms như cũ
     interactionTimer = setTimeout(() => {
-        interactionTimer = null;
+        clearInteractionTimers();
 
         petState.interaction = null;
         petState.action = null;
@@ -1722,20 +1764,20 @@ function interact(action) {
 
         resetIdleTimer();
         startWalking();
-
     }, 4000);
 }
 
 function stopInteraction() {
-    clearTimeout(interactionTimer);
-    interactionTimer = null;
+    clearInteractionTimers();
 
     petState.interaction = null;
+    if (petState.action === "interaction") {
+        petState.action = null;
+    }
 
     liliana.classList.remove("interacting");
     petVisual.classList.remove("interacting");
 }
-
 // ==========================================
 // SLEEP MANAGER
 // ==========================================
