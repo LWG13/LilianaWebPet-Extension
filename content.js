@@ -1743,7 +1743,7 @@ function startWalking() {
 // ==========================================
 
 const helloAudio = new Audio(
-    assetUrl("asset/sound/hello.mp3")
+    assetUrlLocal("sound/hello.mp3")
 );
 
 helloAudio.volume = 1;
