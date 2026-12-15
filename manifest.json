@@ -30,7 +30,7 @@
     {
       "resources": [
         "asset/*/*.png",
-        "asset/*/*.mp3",
+        "sound/*.mp3",
         "liliBucketStarGame/style.css",
         "liliBucketStarGame/assets/*.png"
       ],
