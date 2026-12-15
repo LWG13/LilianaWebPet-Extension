@@ -13,8 +13,8 @@ function assetUrlLocal(path) {
     }
 
     return path;
-} 
-const ASSET_BASE = "https://cdn.jsdelivr.net/gh/LWG13/LilianaWebPet-Extension@v1.0.0";
+}
+const ASSET_BASE = "https://cdn.jsdelivr.net/gh/LWG13/LilianaWebPet-Extension@v1.0.1";
 
 function assetUrl(relativePath) {
     const cleanPath = String(relativePath).replace(/^\/+/, "");
@@ -144,14 +144,20 @@ function applyScale(scaleValue) {
 // ==========================================
 
 const petImages = {
-    sitting: assetUrl("asset/sitting/sitting1.png"),
-    sittingFall: assetUrl("asset/sitting/sitting4.png"),
-    standing: assetUrl("asset/standing/standing.png"),
-    dragging: assetUrl("asset/interaction/drag.png"),
-    falling: assetUrl("asset/interaction/falling.png"),
-    left: assetUrl("asset/walking/walkLeft.png"),
-    right: assetUrl("asset/walking/walkRight.png"),
-    sitDown: assetUrl("asset/waking/waking4.png")
+    sittingFall: [assetUrl("asset/sitting/sitting4.png")],
+    standing: [
+      ...Array.from({ length: 3 }, (_, i) =>
+        assetUrl(`asset/standing/standing${i + 1}.png`)
+      ), 
+      ...Array.from({length: 2}, (_, i) => 
+        assetUrl(`asset/standing/standing${2 - i}.png`)
+      )        
+    ],
+    dragging: [assetUrl("asset/interaction/drag.png")],
+    falling: [assetUrl("asset/interaction/falling.png")],
+    left: [assetUrl("asset/walking/walkLeft.png")],
+    right: [assetUrl("asset/walking/walkRight.png")],
+    sitDown: [assetUrl("asset/waking/waking4.png")]
 };
 
 const sitDown = [
@@ -318,13 +324,6 @@ function applyImageWhenReady(url, shouldApply = () => true) {
     });
 }
 
-/**
- * Đổi sang targetUrl nếu đã sẵn sàng.
- * Nếu mạng lag khiến targetUrl chưa kịp tải xong:
- * - Gọi preload ngầm cho targetUrl
- * - Cho phép giữ frame hiện tại thêm tối đa maxWaitRetries nhịp (tránh skip đột ngột)
- * - Nếu quá số nhịp chờ mà vẫn chưa về thì vẫn cho qua để không bị kẹt animation.
- */
 function transitionFrameWithLagGuard({
     targetUrl,
     shouldApply = () => true,
@@ -349,7 +348,6 @@ function transitionFrameWithLagGuard({
         return;
     }
 
-    // Quá ngưỡng chờ khi mạng lag quá lâu -> vẫn tiếp tục luồng để không kẹt
     onProceed?.(true, 0);
 }
 
@@ -383,6 +381,10 @@ const complimentSound = [
 // ==========================================
 // TIMERS
 // ==========================================
+
+let standingIntervalId = null;
+let standingFrameIndex = 0;
+let standingSessionId = 0;
 
 let sittingIntervalId = null;
 let sittingFrameIndex = 0;
@@ -422,6 +424,8 @@ const connectedBubbleSounds = new WeakSet();
 // ==========================================
 // CONFIG
 // ==========================================
+
+const STANDING_FRAME_INTERVAL_MS = 1000;
 
 const IDLE_SLEEP_DELAY = 3 * 60 * 1000;
 const SLEEP_FRAME_DURATION = 600;
@@ -554,11 +558,88 @@ function setPose(pose) {
     liliana.className = `pet ${pose}`;
     petVisual.className = `pet ${pose}`;
 
+    const poseFrames = petImages[pose];
+    const firstFrame = Array.isArray(poseFrames) ? poseFrames[0] : poseFrames;
     const targetPose = pose;
-    applyImageWhenReady(petImages[pose], () => petState.pose === targetPose);
+
+    applyImageWhenReady(firstFrame, () => petState.pose === targetPose);
 }
 
 setPose("standing");
+
+// ==========================================
+// STANDING IDLE ANIMATION
+// ==========================================
+
+function canRunStandingAnimation() {
+    return (
+        !isGameMode &&
+        petState.isVisible &&
+        !petState.isDragging &&
+        !petState.isSleeping &&
+        !petState.isWakingUp &&
+        !petState.isBrushTail &&
+        petState.interaction === null &&
+        petState.action === null &&
+        petState.pose === "standing" &&
+        petState.direction === "idle" &&
+        fallAnimationId === null &&
+        sittingFallTimer === null &&
+        standingTimer === null &&
+        handWaveIntervalId === null &&
+        handWaveTimeoutId === null &&
+        complimentFrameIntervalId === null
+    );
+}
+
+function stopStandingAnimation() {
+    standingSessionId += 1;
+
+    if (standingIntervalId !== null) {
+        clearInterval(standingIntervalId);
+        standingIntervalId = null;
+    }
+
+    standingFrameIndex = 0;
+}
+
+function startStandingAnimation() {
+    stopStandingAnimation();
+
+    if (!canRunStandingAnimation()) return;
+
+    const frames = petImages.standing;
+    if (!Array.isArray(frames) || frames.length === 0) return;
+
+    preloadImages(frames);
+    applyScale(imageScale.standing);
+
+    const currentSession = standingSessionId;
+    standingFrameIndex = 0;
+
+    applyImageWhenReady(
+        frames[0],
+        () => currentSession === standingSessionId && canRunStandingAnimation()
+    );
+
+    if (frames.length === 1) return;
+
+    standingIntervalId = setInterval(() => {
+        if (currentSession !== standingSessionId || !canRunStandingAnimation()) {
+            stopStandingAnimation();
+            return;
+        }
+
+        standingFrameIndex = (standingFrameIndex + 1) % frames.length;
+        const targetUrl = frames[standingFrameIndex];
+
+        applyImageWhenReady(
+            targetUrl,
+            () => currentSession === standingSessionId && canRunStandingAnimation()
+        );
+        applyScale(imageScale.standing);
+    }, STANDING_FRAME_INTERVAL_MS);
+}
 
 // ==========================================
 // LILIANA GAME CONTROLLER
@@ -743,7 +824,7 @@ function exitGameMode() {
             setPose("sitting");
             startSittingAnimation();
         } else {
-            startWalking();
+            startStandingAnimation();
         }
 
         resetIdleTimer();
@@ -842,6 +923,7 @@ function startSittingAnimation() {
     if (isGameMode) return;
 
     stopSittingAnimation();
+    stopStandingAnimation();
 
     if (
         petState.pose !== "sitting" ||
@@ -973,6 +1055,7 @@ function startSitDown(onComplete = null) {
         return false;
     }
 
+    stopStandingAnimation();
     stopWalking();
     stopSittingAnimation();
     stopSittingFall();
@@ -1098,6 +1181,7 @@ function startTailBrush() {
     }
 
     stopIdleTimer();
+    stopStandingAnimation();
     stopSitDownAnimation();
     stopWalking();
     stopSittingAnimation();
@@ -1173,6 +1257,7 @@ function cancelBrushTail() {
             return;
         }
 
+        petState.direction = "idle";
         setPose("standing");
         petState.action = null;
 
@@ -1183,7 +1268,7 @@ function cancelBrushTail() {
             action();
         } else {
             resetIdleTimer();
-            startWalking();
+            startStandingAnimation();
         }
     }, 1000);
 }
@@ -1210,7 +1295,7 @@ function canCompliment() {
     );
 }
 
-function stopComplimentAnimation(autoWalk = false) {
+function stopComplimentAnimation(autoStanding = false) {
     if (complimentFrameIntervalId !== null) {
         clearInterval(complimentFrameIntervalId);
         clearTimeout(complimentFrameIntervalId);
@@ -1219,10 +1304,11 @@ function stopComplimentAnimation(autoWalk = false) {
 
     petState.action = null;
 
-    if (autoWalk && canCompliment()) {
+    if (autoStanding && canCompliment()) {
         petState.action = null;
+        petState.direction = "idle";
         setPose("standing");
-        startWalking();
+        startStandingAnimation();
     }
 }
 
@@ -1268,6 +1354,7 @@ function startComplimentAnimation(payload) {
     if (isGameMode) return;
 
     stopComplimentAnimation(false);
+    stopStandingAnimation();
     stopWalking();
 
     if (!canCompliment()) return;
@@ -1525,6 +1612,7 @@ function startSittingFall(onComplete) {
             return;
         }
 
+        petState.direction = "idle";
         setPose("standing");
 
         standingTimer = setTimeout(() => {
@@ -1550,6 +1638,7 @@ function startSittingFall(onComplete) {
 function startFalling() {
     if (isGameMode) return;
 
+    stopStandingAnimation();
     stopFalling();
     stopSittingFall();
     stopHandWaveAnimation();
@@ -1585,7 +1674,7 @@ function startFalling() {
             stopFalling();
 
             startSittingFall(() => {
-                startWalking();
+                startStandingAnimation();
                 resetIdleTimer();
             });
 
@@ -1635,6 +1724,9 @@ function stopWalking(nextPose = null) {
 
     if (nextPose) {
         setPose(nextPose);
+        if (nextPose === "standing") {
+            startStandingAnimation();
+        }
     }
 }
 
@@ -1668,6 +1760,7 @@ function scheduleNextWalkStep() {
 function startWalking() {
     if (isGameMode) return;
 
+    stopStandingAnimation();
     stopWalking();
 
     if (!canWalk()) return;
@@ -1822,7 +1915,7 @@ function canWaveHand() {
     );
 }
 
-function stopHandWaveAnimation(autoWalk = false) {
+function stopHandWaveAnimation(autoStanding = false) {
     if (handWaveIntervalId !== null) {
         clearInterval(handWaveIntervalId);
         handWaveIntervalId = null;
@@ -1835,10 +1928,11 @@ function stopHandWaveAnimation(autoWalk = false) {
 
     handWaveFrameIndex = 0;
 
-    if (autoWalk && canWalk()) {
+    if (autoStanding && canWaveHand()) {
         petState.action = null;
+        petState.direction = "idle";
         setPose("standing");
-        startWalking();
+        startStandingAnimation();
     }
 }
 
@@ -1846,6 +1940,7 @@ function startHandWaveAnimation() {
     if (isGameMode) return;
 
     stopHandWaveAnimation(false);
+    stopStandingAnimation();
     stopWalking();
 
     if (!canWaveHand()) return;
@@ -1918,6 +2013,7 @@ function interact(action) {
     clearInteractionTimers();
     preloadImages(frames);
 
+    stopStandingAnimation();
     stopWalking();
     stopSittingAnimation();
     stopHandWaveAnimation();
@@ -1971,12 +2067,12 @@ function interact(action) {
         }, frameIntervalMs);
     }
 
-    // Kết thúc interaction sau 4000ms như cũ
     interactionTimer = setTimeout(() => {
         clearInteractionTimers();
 
         petState.interaction = null;
         petState.action = null;
+        petState.direction = "idle";
 
         liliana.classList.remove("interacting");
         petVisual.classList.remove("interacting");
@@ -1984,7 +2080,7 @@ function interact(action) {
         setPose("standing");
 
         resetIdleTimer();
-        startWalking();
+        startStandingAnimation();
     }, 4000);
 }
 
@@ -2075,6 +2171,7 @@ function startSleeping() {
 
     preloadImages(sleepFrames);
 
+    stopStandingAnimation();
     stopWalking();
     stopSittingAnimation();
     stopSittingFall();
@@ -2175,6 +2272,7 @@ function wakeFromSleep() {
     }
 
     stopIdleTimer();
+    stopStandingAnimation();
     stopSleepSequence();
     preloadImages(wakingUpFrames);
 
@@ -2189,6 +2287,7 @@ function wakeFromSleep() {
     playWakingUp(() => {
         if (!petState.isVisible || petState.isDragging) return;
 
+        petState.direction = "idle";
         setPose("standing");
 
         wakeTransitionTimer = setTimeout(() => {
@@ -2207,7 +2306,7 @@ function wakeFromSleep() {
                 action();
             } else {
                 resetIdleTimer();
-                startWalking();
+                startStandingAnimation();
             }
 
         }, 700);
@@ -2294,6 +2393,7 @@ function executeAction(actionName, payload = {}) {
 
         switch (actionName) {
             case "click": {
+                stopStandingAnimation();
                 stopWalking();
                 stopSittingAnimation();
                 stopHandWaveAnimation();
@@ -2307,6 +2407,7 @@ function executeAction(actionName, payload = {}) {
             }
 
             case "toggleSit": {
+                stopStandingAnimation();
                 stopWalking();
                 stopSittingAnimation();
 
@@ -2315,12 +2416,13 @@ function executeAction(actionName, payload = {}) {
                         ? "standing"
                         : "sitting";
 
-                setPose(nextPose);
-
                 if (nextPose === "sitting") {
+                    setPose("sitting");
                     startSittingAnimation();
                 } else {
-                    startWalking();
+                    petState.direction = "idle";
+                    setPose("standing");
+                    startStandingAnimation();
                 }
 
                 petState.action = null;
@@ -2333,6 +2435,7 @@ function executeAction(actionName, payload = {}) {
             }
 
             case "hello": {
+                stopStandingAnimation();
                 stopWalking();
                 stopSittingAnimation();
                 stopHandWaveAnimation();
@@ -2346,6 +2449,7 @@ function executeAction(actionName, payload = {}) {
             }
 
             case "compliment": {
+                stopStandingAnimation();
                 stopWalking();
                 stopSittingAnimation();
                 stopHandWaveAnimation();
@@ -2395,6 +2499,7 @@ let offsetY = 0;
 function beginDrag() {
     resetBubbleState();
     stopIdleTimer();
+    stopStandingAnimation();
     stopSleepSequence();
     cancelWakeSequence();
     cancelBrushTail();
@@ -2612,7 +2717,10 @@ function applySavedLilianaState(onDone) {
         !chrome.storage ||
         !chrome.storage.local
     ) {
+        petState.direction = "idle";
+        setPose("standing");
         liliana.style.opacity = "1";
+        startStandingAnimation();
 
         if (typeof onDone === "function") onDone(false);
 
@@ -2623,7 +2731,10 @@ function applySavedLilianaState(onDone) {
         const saved = result?.[LILI_STORAGE_KEY];
 
         if (!saved) {
+            petState.direction = "idle";
+            setPose("standing");
             liliana.style.opacity = "1";
+            startStandingAnimation();
 
             if (typeof onDone === "function") onDone(false);
 
@@ -2655,13 +2766,16 @@ function applySavedLilianaState(onDone) {
         petState.isVisible = true;
 
         if (saved.isSitting) {
+            stopStandingAnimation();
             stopWalking();
             setPose("sitting");
             startSittingAnimation();
             resetIdleTimer();
         } else {
+            stopWalking();
+            petState.direction = "idle";
             setPose("standing");
-            startWalking();
+            startStandingAnimation();
             resetIdleTimer();
         }
 
@@ -2717,6 +2831,7 @@ window.addEventListener("resize", () => {
             clampedTop < maxTop - 1
         ) {
             stopIdleTimer();
+            stopStandingAnimation();
             stopSleepSequence();
             cancelWakeSequence();
 
@@ -2730,8 +2845,9 @@ window.addEventListener("resize", () => {
 function cancelAllAnimations() {
     resetBubbleState();
 
-    // Idle
+    // Idle & Standing
     stopIdleTimer();
+    stopStandingAnimation();
 
     // Walking
     stopWalking();
@@ -2832,6 +2948,7 @@ function toggleVisibility() {
 
         petState.isVisible = true;
 
+        petState.direction = "idle";
         petState.pose = "standing";
 
         setPose("standing");
@@ -2839,6 +2956,7 @@ function toggleVisibility() {
         saveLilianaState();
 
         resetIdleTimer();
+        startStandingAnimation();
     }
 }
 
