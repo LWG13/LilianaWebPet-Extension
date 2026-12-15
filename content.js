@@ -148,10 +148,10 @@ const petImages = {
     standing: [
       ...Array.from({ length: 3 }, (_, i) =>
         assetUrl(`asset/standing/standing${i + 1}.png`)
-      ), 
-      ...Array.from({length: 2}, (_, i) => 
+      ),
+      ...Array.from({ length: 2 }, (_, i) =>
         assetUrl(`asset/standing/standing${2 - i}.png`)
-      )        
+      )
     ],
     dragging: [assetUrl("asset/interaction/drag.png")],
     falling: [assetUrl("asset/interaction/falling.png")],
@@ -434,6 +434,8 @@ const HAND_WAVE_FRAME_INTERVAL_MS = 600;
 const HAND_WAVE_DURATION_MS = 4500;
 
 const WALK_SPEED = 0.6;
+const WALK_STAND_PAUSE_CHANCE = 0.5; // 50% cơ hội đứng yên 10s khi đi bộ
+const WALK_STAND_PAUSE_MS = 10000;   // Đứng yên 10 giây rồi đi bộ tiếp
 const DRAG_THRESHOLD = 5;
 const GRAVITY = 0.35;
 
@@ -1268,7 +1270,7 @@ function cancelBrushTail() {
             action();
         } else {
             resetIdleTimer();
-            startStandingAnimation();
+            startWalking();
         }
     }, 1000);
 }
@@ -1295,7 +1297,7 @@ function canCompliment() {
     );
 }
 
-function stopComplimentAnimation(autoStanding = false) {
+function stopComplimentAnimation(autoWalk = false) {
     if (complimentFrameIntervalId !== null) {
         clearInterval(complimentFrameIntervalId);
         clearTimeout(complimentFrameIntervalId);
@@ -1304,11 +1306,9 @@ function stopComplimentAnimation(autoStanding = false) {
 
     petState.action = null;
 
-    if (autoStanding && canCompliment()) {
-        petState.action = null;
-        petState.direction = "idle";
+    if (autoWalk && canCompliment()) {
         setPose("standing");
-        startStandingAnimation();
+        startWalking();
     }
 }
 
@@ -1674,7 +1674,7 @@ function startFalling() {
             stopFalling();
 
             startSittingFall(() => {
-                startStandingAnimation();
+                startWalking();
                 resetIdleTimer();
             });
 
@@ -1736,13 +1736,13 @@ function scheduleNextWalkStep() {
     walkDecisionTimer = setTimeout(() => {
         if (!canWalk()) return;
 
-        if (Math.random() < 0.5) {
+        if (Math.random() < WALK_STAND_PAUSE_CHANCE) {
             stopWalking("standing");
 
             walkDecisionTimer = setTimeout(() => {
+                if (!canWalk()) return;
                 startWalking();
-            }, 10000);
-
+            }, WALK_STAND_PAUSE_MS);
         } else {
             const directions = ["left", "right"];
 
@@ -1753,7 +1753,6 @@ function scheduleNextWalkStep() {
 
             startWalking();
         }
-
     }, 8000);
 }
 
@@ -1915,7 +1914,7 @@ function canWaveHand() {
     );
 }
 
-function stopHandWaveAnimation(autoStanding = false) {
+function stopHandWaveAnimation(autoWalk = false) {
     if (handWaveIntervalId !== null) {
         clearInterval(handWaveIntervalId);
         handWaveIntervalId = null;
@@ -1928,11 +1927,10 @@ function stopHandWaveAnimation(autoStanding = false) {
 
     handWaveFrameIndex = 0;
 
-    if (autoStanding && canWaveHand()) {
+    if (autoWalk && canWaveHand()) {
         petState.action = null;
-        petState.direction = "idle";
         setPose("standing");
-        startStandingAnimation();
+        startWalking();
     }
 }
 
@@ -2080,7 +2078,7 @@ function interact(action) {
         setPose("standing");
 
         resetIdleTimer();
-        startStandingAnimation();
+        startWalking();
     }, 4000);
 }
 
@@ -2306,7 +2304,7 @@ function wakeFromSleep() {
                 action();
             } else {
                 resetIdleTimer();
-                startStandingAnimation();
+                startWalking();
             }
 
         }, 700);
