@@ -823,7 +823,10 @@ function exitGameMode() {
 
     if (petState.isVisible) {
         if (savedGameModeState?.wasSitting) {
-            setPose("sitting");
+            petState.pose = "sitting";
+            applyScale(imageScale.sitting);
+            liliana.className = "pet sitting";
+            petVisual.className = "pet sitting";
             startSittingAnimation();
         } else {
             startStandingAnimation();
@@ -934,21 +937,27 @@ function startSittingAnimation() {
         petState.isWakingUp ||
         petState.interaction !== null ||
         !petState.isVisible ||
-        fallAnimationId !== null ||
-        handWaveTimeoutId !== null ||
-        complimentFrameIntervalId !== null
+        fallAnimationId !== null
     ) {
         return;
     }
 
+    if (!Array.isArray(sittingFrames) || sittingFrames.length === 0) return;
+
     preloadImages(sittingFrames);
     sittingFrameIndex = 0;
 
-    applyImageWhenReady(sittingFrames[0], () => petState.pose === "sitting");
     applyScale(imageScale.sitting);
+    applyImageWhenReady(
+        sittingFrames[0],
+        () => !isGameMode && petState.pose === "sitting" && petState.interaction === null
+    );
+
+    if (sittingFrames.length === 1) return;
 
     sittingIntervalId = setInterval(() => {
         if (
+            isGameMode ||
             petState.pose !== "sitting" ||
             petState.interaction !== null ||
             petState.isDragging ||
@@ -963,12 +972,11 @@ function startSittingAnimation() {
         sittingFrameIndex =
             (sittingFrameIndex + 1) % sittingFrames.length;
 
+        applyScale(imageScale.sitting);
         applyImageWhenReady(
             sittingFrames[sittingFrameIndex],
-            () => petState.pose === "sitting"
+            () => !isGameMode && petState.pose === "sitting" && petState.interaction === null
         );
-
-        applyScale(imageScale.sitting);
     }, 1000);
 }
 
@@ -1072,6 +1080,21 @@ function startSitDown(onComplete = null) {
     liliana.className = "pet sitting";
     petVisual.className = "pet sitting";
 
+    preloadImages([
+        ...(Array.isArray(petImages.standing) ? petImages.standing : [petImages.standing]),
+        ...(Array.isArray(sitDown) ? sitDown : [])
+    ]);
+
+    const standFirstFrame = Array.isArray(petImages.standing)
+        ? petImages.standing[0]
+        : petImages.standing;
+
+    applyScale(imageScale.standing);
+    applyImageWhenReady(
+        standFirstFrame,
+        () => !isGameMode && !petState.isDragging && petState.isVisible && petState.action === "sitDown"
+    );
+  
     playSitDownFrame(0, onComplete);
     return true;
 }
@@ -2408,22 +2431,27 @@ function executeAction(actionName, payload = {}) {
                 stopStandingAnimation();
                 stopWalking();
                 stopSittingAnimation();
+                stopSittingFall();
+                stopStandingTimer();
 
                 const nextPose =
                     petState.pose === "sitting"
                         ? "standing"
                         : "sitting";
 
+                petState.direction = "idle";
+                petState.action = null;
+
                 if (nextPose === "sitting") {
-                    setPose("sitting");
+                    petState.pose = "sitting";
+                    applyScale(imageScale.sitting);
+                    liliana.className = "pet sitting";
+                    petVisual.className = "pet sitting";
                     startSittingAnimation();
                 } else {
-                    petState.direction = "idle";
                     setPose("standing");
                     startStandingAnimation();
                 }
-
-                petState.action = null;
 
                 resetIdleTimer();
 
@@ -2766,7 +2794,10 @@ function applySavedLilianaState(onDone) {
         if (saved.isSitting) {
             stopStandingAnimation();
             stopWalking();
-            setPose("sitting");
+            petState.pose = "sitting";
+            applyScale(imageScale.sitting);
+            liliana.className = "pet sitting";
+            petVisual.className = "pet sitting";
             startSittingAnimation();
             resetIdleTimer();
         } else {
