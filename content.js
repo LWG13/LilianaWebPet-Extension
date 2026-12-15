@@ -2,8 +2,8 @@ function initLiliana() {
 // ==========================================
 // ASSET URL FUNCTION
 // ==========================================
-/*
-function assetUrl(path) {
+
+function assetUrlLocal(path) {
     if (
         typeof chrome !== "undefined" &&
         chrome.runtime &&
@@ -13,7 +13,7 @@ function assetUrl(path) {
     }
 
     return path;
-} */
+} 
 const ASSET_BASE = "https://cdn.jsdelivr.net/gh/LWG13/LilianaWebPet-Extension@v1.0.0";
 
 function assetUrl(relativePath) {
@@ -370,14 +370,14 @@ preloadImages([
 // AUDIO
 // ==========================================
 const bubbleSound = [
-    new Audio(assetUrl("asset/sound/heh.mp3")),
-    new Audio(assetUrl("asset/sound/ehh.mp3")),
-    new Audio(assetUrl("asset/sound/laugh.mp3"))
+    new Audio(assetUrlLocal("sound/heh.mp3")),
+    new Audio(assetUrlLocal("sound/ehh.mp3")),
+    new Audio(assetUrlLocal("sound/laugh.mp3"))
 ];
 
 const complimentSound = [
-    new Audio(assetUrl("asset/sound/ara-ara.mp3")),
-    new Audio(assetUrl("asset/sound/chuckle.mp3"))
+    new Audio(assetUrlLocal("sound/ara-ara.mp3")),
+    new Audio(assetUrlLocal("sound/chuckle.mp3"))
 ];
 
 // ==========================================
